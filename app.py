@@ -9,7 +9,7 @@ from fastapi.templating import Jinja2Templates
 from pathlib import Path
 import shutil
 
-from processing.dxf_processor import process_dxf, listar_capas
+from processing.dxf_processor import process_dxf, listar_capas, listar_layouts
 
 # --- Configuración ---
 UPLOAD_DIR = Path(__file__).parent / "uploads"
@@ -78,3 +78,21 @@ async def ver_capas(filename: str):
         raise HTTPException(status_code=500, detail=f"Error al leer capas: {e}")
 
     return {"archivo": filename, "total_capas": len(capas), "capas": capas}
+
+
+@app.get("/layouts/{filename}")
+async def ver_layouts(filename: str):
+    """
+    Endpoint de debug: lista todas las pestañas/layouts de un archivo ya subido.
+    Útil para identificar nombres exactos de pestañas antes de ajustar configuración.
+    """
+    filepath = UPLOAD_DIR / filename
+    if not filepath.exists():
+        raise HTTPException(status_code=404, detail=f"Archivo '{filename}' no encontrado en uploads/")
+
+    try:
+        layouts = listar_layouts(str(filepath))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Error al leer layouts: {e}")
+
+    return {"archivo": filename, "total_layouts": len(layouts), "layouts": layouts}

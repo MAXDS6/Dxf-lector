@@ -379,9 +379,14 @@
             const section = document.getElementById('iluminacionSection');
             const meta = document.getElementById('iluminacionMeta');
             const content = document.getElementById('iluminacionContent');
-            const capas = data.capas_analizadas || [];
+            const layoutName = data.layout || '';
+            const capas = data.capas_en_layout || [];
 
-            meta.textContent = `Capas analizadas: ${capas.join(', ') || 'ninguna'}`;
+            if (data.error) {
+                meta.innerHTML = `<span style="color:#f87171">⚠ ${data.error}</span>`;
+            } else {
+                meta.textContent = `Pestaña: ${layoutName} · Capas: ${capas.join(', ') || 'ninguna'}`;
+            }
 
             const items = data.items || [];
             if (items.length === 0) {
@@ -391,7 +396,7 @@
                     <thead><tr><th>Ítem</th><th style="text-align:right">Cantidad</th></tr></thead><tbody>`;
                 for (const item of items) {
                     html += `<tr>
-                        <td class="item-name-cell">${item.letra}</td>
+                        <td class="item-name-cell">${item.nombre || item.letra}</td>
                         <td class="cantidad-cell">${item.cantidad}</td>
                     </tr>`;
                 }
@@ -409,9 +414,14 @@
             const section = document.getElementById('enchufesSection');
             const meta = document.getElementById('enchufesMeta');
             const content = document.getElementById('enchufesContent');
-            const capas = data.capas_analizadas || [];
+            const layoutName = data.layout || '';
+            const capas = data.capas_en_layout || [];
 
-            meta.textContent = `Capas analizadas: ${capas.join(', ') || 'ninguna'}`;
+            if (data.error) {
+                meta.innerHTML = `<span style="color:#f87171">⚠ ${data.error}</span>`;
+            } else {
+                meta.textContent = `Pestaña: ${layoutName} · Capas: ${capas.join(', ') || 'ninguna'}`;
+            }
 
             const items = data.items || [];
             if (items.length === 0) {

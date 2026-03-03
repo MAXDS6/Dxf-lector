@@ -1,0 +1,48 @@
+
+--- 07_iluminación ---
+Legend texts (y, x, text):
+  24.6, 592.5: \pi51.23989;{\fArial Narrow|b0|i0|c0|p34;\T0.9;NOTA: ES RESP
+  17.9, 663.0: {\fArial|b1|i0|c0|p34;BODEGA:^I\fArial|b0|i0|c0|p34;\PCANOA 
+  10.0, 663.0: {\fArial|b1|i0|c0|p34;SALA DE VENTAS Y BODEGA\fArial|b0|i0|c
+  -0.0, 663.0: {\fArial|b0|i0|c0|p34;EQUIPO AUTOENERGIZADO  SALIDA CON LED 
+
+Blocks near left:
+  5.0, 651.2: IND-ACAB-TETO {'TE': 'E'}
+  -83.5, -352.3: viñeta {}
+  -83.5, -352.3: lamina {}
+  -211.7, -246.3: LINEAL {}
+  -450.5, -1714.0: emergencia {}
+
+--- 08_enchufes ---
+Legend texts (y, x, text):
+  93.1, 558.6: {\fArial|b1|i0|c0|p34;NOMENCLATURA - REQUERIMIENTOS ELÉTRICO
+  89.6, 508.1: {\fArial|b1|i0|c0|p34;SIMBOLOGÍA}
+  89.6, 569.2: {\fArial|b1|i0|c0|p34;DESRIPCCIÓN}
+  84.4, 519.4: {\fArial|b0|i0|c0|p34;ENCHUFE DE FUERZA - ALTURA INDICADA}
+  77.6, 519.3: {\fArial|b0|i0|c0|p34;ENCHUFE DE FUERZA - INSTALADO SOBRE CI
+  70.9, 519.3: {\fArial|b0|i0|c0|p34;ENCHUFE DE FUERZA - EMBUTIDO EN EL PIS
+  64.2, 519.3: {\fArial|b0|i0|c0|p34;ARRANQUE ELÉCTRICO A PISO (CONSIDERAR 
+  57.4, 519.4: {\fArial|b0|i0|c0|p34;ENCHUFE DE FUERZA PARA COMPUTACIÓN - A
+  50.7, 519.3: {\fArial|b0|i0|c0|p34;PUNTO PARA RED}
+  43.9, 519.3: {\fArial|b0|i0|c0|p34;PUNTO PARA TELEFONO}
+  37.2, 519.4: {\fArial|b0|i0|c0|p34;PUNTO PARA TV (COAXIAL)}
+  30.4, 519.3: {\fArial|b0|i0|c0|p34;PUNTO PARA CAMARA }
+  23.7, 519.3: {\fArial|b0|i0|c0|p34;PUNTO PARA SENSOR DE MOVIMIENTO}
+  16.9, 519.3: {\fArial|b0|i0|c0|p34;SENSOR MAGNÉTICO}
+  10.2, 519.3: {\fArial|b0|i0|c0|p34;TDA: CUADRO ELÉCTRICO DE DISTRIBUCIÓN 
+  5.1, 507.3: S
+  3.4, 519.3: {\fArial|b0|i0|c0|p34;DESTRABADOR MANUAL}
+  -1.2, 498.1: \pi30.50583;{\fArial Narrow|b0|i0|c0|p34;\T0.9;NOTA: ES RESP
+
+Blocks near left:
+  84.5, 506.0: Tomada 2P+T BAIXA {}
+  77.7, 506.0: Tomada 2P+T Acima Do Forro {}
+  71.2, 502.6: Tomada 2P+T MEDIA {}
+  71.0, 508.2: Tomada 2P+T  PISO {}
+  62.6, 506.5: A$C6CC5479C {}
+  50.7, 505.6: Ponto de Rede {}
+  44.0, 508.1: Tomada Telefone {}
+  37.2, 508.1: PONTO-TV {}
+  -83.5, -352.3: viñeta {}
+  -83.5, -352.3: lamina {}
+  -3403.9, -935057.4: cmr {}
