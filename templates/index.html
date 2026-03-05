@@ -233,6 +233,19 @@
             color: #60a5fa;
         }
 
+        /* Terminaciones badge color */
+        .terminaciones-section h2 .section-label {
+            color: #fbbf24;
+        }
+
+        .terminaciones-section .item-name-cell {
+            color: #fbbf24;
+        }
+
+        .terminaciones-section .total-row td {
+            color: #fbbf24;
+        }
+
         /* --- Debug toggle --- */
         .debug-toggle {
             display: inline-block;
@@ -288,6 +301,21 @@
         <h1>Lector DXF</h1>
         <p class="subtitle">Sube un archivo .dxf para analizar sus capas</p>
 
+        <div class="tab-buttons">
+            <button class="tab-button active" onclick="switchTab('iluminacion')" id="btn-iluminacion">
+                <i class="fas fa-lightbulb"></i> Iluminación
+            </button>
+            <button class="tab-button" onclick="switchTab('enchufes')" id="btn-enchufes">
+                <i class="fas fa-plug"></i> Enchufes
+            </button>
+            <button class="tab-button" onclick="switchTab('sanitario')" id="btn-sanitario">
+                <i class="fas fa-faucet"></i> Sanitario
+            </button>
+            <button class="tab-button" onclick="switchTab('terminaciones')" id="btn-terminaciones">
+                <i class="fas fa-paint-roller"></i> Terminaciones
+            </button>
+        </div>
+
         <div class="upload-area" id="dropZone">
             <div class="icon">📐</div>
             <p>Arrastra tu archivo .dxf aquí o haz clic para seleccionarlo</p>
@@ -301,23 +329,51 @@
         <div class="error" id="errorMsg"></div>
 
         <!-- Sección Iluminación -->
-        <div class="section-card" id="iluminacionSection">
-            <h2>
-                <span class="section-icon">💡</span>
-                <span class="section-label">Iluminación</span>
-            </h2>
-            <div class="section-meta" id="iluminacionMeta"></div>
-            <div id="iluminacionContent"></div>
+        <div class="tab-content" id="content-iluminacion">
+            <div class="section-card" id="iluminacionSection">
+                <h2>
+                    <span class="section-icon">💡</span>
+                    <span class="section-label">Iluminación</span>
+                </h2>
+                <div class="section-meta" id="iluminacionMeta"></div>
+                <div id="iluminacionContent"></div>
+            </div>
         </div>
 
         <!-- Sección Enchufes -->
-        <div class="section-card enchufes-section" id="enchufesSection">
-            <h2>
-                <span class="section-icon">🔌</span>
-                <span class="section-label">Enchufes / Sistemas Eléctricos</span>
-            </h2>
-            <div class="section-meta" id="enchufesMeta"></div>
-            <div id="enchufesContent"></div>
+        <div class="tab-content" id="content-enchufes">
+            <div class="section-card enchufes-section" id="enchufesSection">
+                <h2>
+                    <span class="section-icon">🔌</span>
+                    <span class="section-label">Enchufes / Sistemas Eléctricos</span>
+                </h2>
+                <div class="section-meta" id="enchufesMeta"></div>
+                <div id="enchufesContent"></div>
+            </div>
+        </div>
+
+        <!-- Sección Sanitario -->
+        <div class="tab-content" id="content-sanitario">
+            <div class="section-card sanitario-section" id="sanitarioSection">
+                <h2>
+                    <span class="section-icon">🚽</span>
+                    <span class="section-label">Sanitario</span>
+                </h2>
+                <div class="section-meta" id="sanitarioMeta"></div>
+                <div id="sanitarioContent"></div>
+            </div>
+        </div>
+
+        <!-- Sección Terminaciones -->
+        <div class="tab-content" id="content-terminaciones">
+            <div class="section-card terminaciones-section" id="terminacionesSection">
+                <h2>
+                    <span class="section-icon">🎨</span>
+                    <span class="section-label">Terminaciones</span>
+                </h2>
+                <div class="section-meta" id="terminacionesMeta"></div>
+                <div id="terminacionesContent"></div>
+            </div>
         </div>
 
         <!-- Debug JSON -->
@@ -359,11 +415,29 @@
         }
 
         function hideResults() {
-            document.getElementById('iluminacionSection').style.display = 'none';
-            document.getElementById('enchufesSection').style.display = 'none';
+            document.getElementById('content-iluminacion').style.display = 'none';
+            document.getElementById('content-enchufes').style.display = 'none';
+            document.getElementById('content-sanitario').style.display = 'none';
+            document.getElementById('content-terminaciones').style.display = 'none';
             document.getElementById('debugToggle').style.display = 'none';
             document.getElementById('debugContent').style.display = 'none';
         }
+
+        // --- Tab switching ---
+        function switchTab(tabId) {
+            document.querySelectorAll('.tab-button').forEach(button => {
+                button.classList.remove('active');
+            });
+            document.getElementById(`btn-${tabId}`).classList.add('active');
+
+            document.querySelectorAll('.tab-content').forEach(content => {
+                content.style.display = 'none';
+            });
+            document.getElementById(`content-${tabId}`).style.display = 'block';
+        }
+
+        // Initial tab display
+        switchTab('iluminacion');
 
         // --- Debug toggle ---
         document.getElementById('debugToggle').addEventListener('click', () => {
@@ -374,7 +448,7 @@
             dt.textContent = open ? '▸ Ver JSON completo' : '▾ Ocultar JSON';
         });
 
-        // --- Render iluminación table (items por letra) ---
+        // --- Render illumination table (items by letter) ---
         function renderIluminacion(data) {
             const section = document.getElementById('iluminacionSection');
             const meta = document.getElementById('iluminacionMeta');
@@ -392,8 +466,25 @@
             if (items.length === 0) {
                 content.innerHTML = `<div class="no-items">No se detectaron ítems de iluminación.</div>`;
             } else {
-                let html = `<table class="items-table">
-                    <thead><tr><th>Ítem</th><th style="text-align:right">Cantidad</th></tr></thead><tbody>`;
+                let html = "";
+
+                // Add Summary Table if exists
+                if (data.resumen_letras && data.resumen_letras.length > 0) {
+                    html += `<div class="section-meta" style="margin-bottom: 0.5rem; color:#a78bfa; font-weight:600;">Resumen Total por Letra</div>`;
+                    html += `<table class="items-table" style="margin-bottom: 2rem;">
+                        <thead><tr><th>Letra</th><th style="text-align:right">Cantidad Restringida</th></tr></thead><tbody>`;
+                    for (const resume of data.resumen_letras) {
+                        html += `<tr>
+                            <td class="item-name-cell">${resume.letra}</td>
+                            <td class="cantidad-cell">${resume.cantidad}</td>
+                        </tr>`;
+                    }
+                    html += `</tbody></table>`;
+                    html += `<div class="section-meta" style="margin-bottom: 0.5rem; color:#6ee7b7; font-weight:600;">Detalle cruzado con Sector</div>`;
+                }
+
+                html += `<table class="items-table">
+                    <thead><tr><th>Ítem (Detalle Espacial)</th><th style="text-align:right">Cantidad</th></tr></thead><tbody>`;
                 for (const item of items) {
                     html += `<tr>
                         <td class="item-name-cell">${item.nombre || item.letra}</td>
@@ -401,7 +492,7 @@
                     </tr>`;
                 }
                 html += `<tr class="total-row">
-                    <td>Total</td>
+                    <td>Total (con o sin sector)</td>
                     <td class="cantidad-cell">${data.total_items}</td>
                 </tr></tbody></table>`;
                 content.innerHTML = html;
@@ -409,7 +500,7 @@
             section.style.display = 'block';
         }
 
-        // --- Render enchufes table (items por nombre) ---
+        // --- Render enchufes table (items by name) ---
         function renderEnchufes(data) {
             const section = document.getElementById('enchufesSection');
             const meta = document.getElementById('enchufesMeta');
@@ -444,6 +535,84 @@
             section.style.display = 'block';
         }
 
+        // --- Render sanitario table (items by name) ---
+        function renderSanitario(data) {
+            const section = document.getElementById('sanitarioSection');
+            const meta = document.getElementById('sanitarioMeta');
+            const content = document.getElementById('sanitarioContent');
+            const layoutName = data.layout || '';
+            const capas = data.capas_en_layout || [];
+
+            if (data.error) {
+                meta.innerHTML = `<span style="color:#f87171">⚠ ${data.error}</span>`;
+            } else {
+                meta.textContent = `Pestaña: ${layoutName} · Capas: ${capas.join(', ') || 'ninguna'}`;
+            }
+
+            const items = data.items || [];
+            if (items.length === 0) {
+                content.innerHTML = `<div class="no-items">No se detectaron ítems sanitarios.</div>`;
+            } else {
+                let html = `<table class="items-table">
+                    <thead><tr><th>Tipo</th><th style="text-align:right">Cantidad</th></tr></thead><tbody>`;
+                for (const item of items) {
+                    html += `<tr>
+                        <td class="item-name-cell">${item.nombre}</td>
+                        <td class="cantidad-cell">${item.cantidad}</td>
+                    </tr>`;
+                }
+                html += `<tr class="total-row">
+                    <td>Total</td>
+                    <td class="cantidad-cell">${data.total_items}</td>
+                </tr></tbody></table>`;
+                content.innerHTML = html;
+            }
+            section.style.display = 'block';
+        }
+
+        // --- Render terminaciones table (grouped by number with dual nomenclature) ---
+        function renderTerminaciones(data) {
+            const section = document.getElementById('terminacionesSection');
+            const meta = document.getElementById('terminacionesMeta');
+            const content = document.getElementById('terminacionesContent');
+            const layoutName = data.layout || '';
+
+            if (data.error) {
+                meta.innerHTML = `<span style="color:#f87171">⚠ ${data.error}</span>`;
+            } else {
+                meta.textContent = `Pestaña: ${layoutName} · Capa de símbolos: SIMBOLO_OBRA`;
+            }
+
+            const items = data.items || [];
+            if (items.length === 0) {
+                content.innerHTML = `<div class="no-items">No se detectaron símbolos de terminaciones.</div>`;
+            } else {
+                let html = `<table class="items-table">
+                    <thead><tr>
+                        <th>Nº</th>
+                        <th>Tipo</th>
+                        <th>Terminación</th>
+                        <th>Tabique</th>
+                        <th style="text-align:right">Cantidad</th>
+                    </tr></thead><tbody>`;
+                for (const item of items) {
+                    html += `<tr>
+                        <td class="item-name-cell" style="font-size:1.1rem;">#${item.numero}</td>
+                        <td style="font-size:0.85rem; color:#a1a1aa;">${item.categoria || '—'}</td>
+                        <td style="font-size:0.85rem; color:#d4d4d8;">${item.terminacion || '—'}</td>
+                        <td style="font-size:0.85rem; color:#d4d4d8;">${item.tabique || '—'}</td>
+                        <td class="cantidad-cell">${item.cantidad}</td>
+                    </tr>`;
+                }
+                html += `<tr class="total-row">
+                    <td colspan="4">Total</td>
+                    <td class="cantidad-cell">${data.total_items}</td>
+                </tr></tbody></table>`;
+                content.innerHTML = html;
+            }
+            section.style.display = 'block';
+        }
+
         // --- Submit ---
         submitBtn.addEventListener('click', async () => {
             if (!selectedFile) return;
@@ -462,6 +631,8 @@
 
                 renderIluminacion(data.iluminacion);
                 renderEnchufes(data.enchufes);
+                renderSanitario(data.sanitario);
+                renderTerminaciones(data.terminaciones);
 
                 // Debug JSON
                 document.getElementById('resultJson').textContent = JSON.stringify(data, null, 2);
