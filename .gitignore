@@ -1,0 +1,7 @@
+__pycache__/
+*.dxf
+~$*.xlsx
+.gemini/
+.agent/
+.agents/
+brain/

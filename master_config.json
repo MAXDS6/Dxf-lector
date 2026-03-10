@@ -1,0 +1,58 @@
+{
+    "extracciones": [
+        {
+            "pestaña_leyenda": "01_ARQUITECTURA",
+            "palabra_clave_titulo": "LAYOUT",
+            "tipo_calculo": "unidad",
+            "formato_salida": "estandar"
+        },
+        {
+            "pestaña_leyenda": "02_CONSTRUCCION",
+            "palabra_clave_titulo": "CONSTRUCCIÓN",
+            "tipo_calculo": "elemento_lineal",
+            "formato_salida": "metros_lineales"
+        },
+        {
+            "pestaña_leyenda": "04_CIELOS",
+            "palabra_clave_titulo": "CIELOS",
+            "tipo_calculo": "area_superficie",
+            "formato_salida": "estandar"
+        },
+        {
+            "pestaña_leyenda": "05_PAVIMENTOS",
+            "palabra_clave_titulo": "PAVIMENTOS",
+            "tipo_calculo": "area_superficie",
+            "formato_salida": "estandar"
+        },
+        {
+            "pestaña_leyenda": "06_TERMINACIONES",
+            "palabra_clave_titulo": "CONSTRUCCIÓN",
+            "tipo_calculo": "elemento_lineal",
+            "formato_salida": "metros_lineales"
+        },
+        {
+            "pestaña_leyenda": "07_ILUMINACIÓN",
+            "palabra_clave_titulo": "ILUMINACIÓN",
+            "tipo_calculo": "unidad",
+            "formato_salida": "estandar"
+        },
+        {
+            "pestaña_leyenda": "08_ENCHUFES",
+            "palabra_clave_titulo": "ENCHUFES",
+            "tipo_calculo": "unidad",
+            "formato_salida": "estandar"
+        },
+        {
+            "pestaña_leyenda": "11_FACHADA Y DETALLES",
+            "palabra_clave_titulo": "FACHADA",
+            "tipo_calculo": "area_superficie",
+            "formato_salida": "estandar"
+        },
+        {
+            "pestaña_leyenda": "12_CORTES OOCC",
+            "palabra_clave_titulo": "CORTE OOCC",
+            "tipo_calculo": "elemento_lineal",
+            "formato_salida": "metros_lineales"
+        }
+    ]
+}
