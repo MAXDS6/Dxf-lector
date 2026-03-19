@@ -1,0 +1,6 @@
+names:
+- enchufe
+nc: 1
+path: C:\Users\Brmax\OneDrive\Escritorio\PROGRAMACION\Lectorunitario\motor_yolo\dataset
+train: images/train
+val: images/train
