@@ -6,16 +6,21 @@ import random
 import shutil
 
 CLASE_ID = 0
-CARPETA_ERRORES = "./errores_reales"
+# ⚠️ ATENCIÓN: Cambia esta ruta dependiendo de si estás en tu laptop o en el PC de la RTX
+CARPETA_ERRORES = "C:/Users/Brmax/OneDrive/Escritorio/PROGRAMACION/Lectorunitario/motor_yolo/errores_reales"
 
 def convertir_pdf_a_imagen_masiva(ruta_pdf, dpi=300):
     print("📄 Extrayendo símbolo original del PDF...")
-    doc = fitz.open(ruta_pdf)
-    pagina = doc.load_page(0)
-    matriz = fitz.Matrix(dpi/72.0, dpi/72.0)
-    pix = pagina.get_pixmap(matrix=matriz, alpha=False)
-    img_array = np.frombuffer(pix.samples, dtype=np.uint8).reshape(pix.height, pix.width, pix.n)
-    return cv2.cvtColor(img_array, cv2.COLOR_RGB2BGR)
+    try:
+        doc = fitz.open(ruta_pdf)
+        pagina = doc.load_page(0)
+        matriz = fitz.Matrix(dpi/72.0, dpi/72.0)
+        pix = pagina.get_pixmap(matrix=matriz, alpha=False)
+        img_array = np.frombuffer(pix.samples, dtype=np.uint8).reshape(pix.height, pix.width, pix.n)
+        return cv2.cvtColor(img_array, cv2.COLOR_RGB2BGR)
+    except Exception as e:
+        print(f"❌ Error leyendo PDF: {e}")
+        return None
 
 def extraer_simbolo_con_mouse(imagen_masiva):
     h, w = imagen_masiva.shape[:2]
@@ -44,19 +49,16 @@ def extraer_simbolo_con_mouse(imagen_masiva):
     bgra[mascara_blanca == 255] = [255, 255, 255, 0]
     return bgra
 
-# LA NUEVA MAGIA: Fabricamos un plano falso sin enchufes reales
 def generar_fondo_cad(w=800, h=800):
-    fondo = np.ones((h, w, 3), dtype=np.uint8) * 255 # Lienzo Blanco
+    fondo = np.ones((h, w, 3), dtype=np.uint8) * 255 
     
-    # Dibujar 20 a 40 líneas de CAD al azar (muros, cables)
     for _ in range(random.randint(20, 40)):
         x1, y1 = random.randint(0, w), random.randint(0, h)
         x2, y2 = random.randint(0, w), random.randint(0, h)
         grosor = random.choice([1, 2, 3])
-        color = random.choice([(0,0,0), (100,100,100), (200,200,200)]) # Tonos grises y negro
+        color = random.choice([(0,0,0), (100,100,100), (200,200,200)]) 
         cv2.line(fondo, (x1, y1), (x2, y2), color, grosor)
         
-    # Dibujar 10 a 20 rectángulos (columnas, muebles)
     for _ in range(random.randint(10, 20)):
         x1, y1 = random.randint(0, w), random.randint(0, h)
         x2, y2 = x1 + random.randint(30, 150), y1 + random.randint(30, 150)
@@ -71,19 +73,28 @@ def fabricar_dataset_seguro(ruta_pdf, cantidad_imagenes=600):
     simbolo_bgra = extraer_simbolo_con_mouse(plano_masivo)
     if simbolo_bgra is None: return
 
-    print(f"🏭 1. Fabricando {cantidad_imagenes} muestras en el CUARTO LIMPIO...")
+    print(f"🏭 1. Fabricando {cantidad_imagenes} muestras en el CUARTO LIMPIO (con Escalado Dinámico)...")
     for i in range(cantidad_imagenes):
-        # Usamos el fondo sintético seguro
         trozo_fondo = generar_fondo_cad(800, 800)
         num_simbolos = random.randint(3, 7) 
         
         with open(f"dataset/labels/train/muestra_{i}.txt", 'w') as f_txt:
             for _ in range(num_simbolos):
+                # 1. Rotación aleatoria
                 angulos = [cv2.ROTATE_90_CLOCKWISE, cv2.ROTATE_180, cv2.ROTATE_90_COUNTERCLOCKWISE, None]
                 ang = random.choice(angulos)
                 simbolo_usar = cv2.rotate(simbolo_bgra, ang) if ang is not None else simbolo_bgra
+                
+                # 🔥 2. ESCALADO DINÁMICO SAAS (Evita la Ceguera de Escala)
+                # Achicamos hasta un 15% o agrandamos hasta un 120%
+                escala = random.uniform(0.15, 1.2)
+                simbolo_usar = cv2.resize(simbolo_usar, None, fx=escala, fy=escala)
+                
                 h_s, w_s = simbolo_usar.shape[:2]
                 
+                # Seguridad para evitar que el símbolo sea más grande que el fondo (800x800)
+                if w_s >= 800 or h_s >= 800: continue
+
                 x_peg = random.randint(0, 800 - w_s - 1)
                 y_peg = random.randint(0, 800 - h_s - 1)
                 alpha_s = simbolo_usar[:, :, 3] / 255.0
@@ -91,11 +102,12 @@ def fabricar_dataset_seguro(ruta_pdf, cantidad_imagenes=600):
                 for c in range(3):
                     trozo_fondo[y_peg:y_peg+h_s, x_peg:x_peg+w_s, c] = (alpha_s * simbolo_usar[:, :, c] + (1-alpha_s) * trozo_fondo[y_peg:y_peg+h_s, x_peg:x_peg+w_s, c])
                 
+                # Guardar coordenadas normalizadas para YOLO
                 f_txt.write(f"{CLASE_ID} {(x_peg+w_s/2)/800:.6f} {(y_peg+h_s/2)/800:.6f} {w_s/800:.6f} {h_s/800:.6f}\n")
         
         cv2.imwrite(f"dataset/images/train/muestra_{i}.jpg", trozo_fondo)
 
-    print(f"🛡️ 2. INYECCIÓN DE HARD NEGATIVES (El '4' y las letras)...")
+    print(f"🛡️ 2. INYECCIÓN DE HARD NEGATIVES (Castigando errores reales)...")
     if os.path.exists(CARPETA_ERRORES):
         archivos_errores = [f for f in os.listdir(CARPETA_ERRORES) if f.endswith(('.png', '.jpg', '.jpeg'))]
         for i, archivo in enumerate(archivos_errores):
@@ -109,14 +121,23 @@ def fabricar_dataset_seguro(ruta_pdf, cantidad_imagenes=600):
             cv2.imwrite(f"dataset/images/train/{nombre_final}", img_error_final)
             
             with open(f"dataset/labels/train/error_real_{i}.txt", 'w') as f_txt:
-                pass # Archivo vacío: "ESTO NO ES UN ENCHUFE"
+                pass # Archivo vacío: "AQUÍ NO HAY NADA, IGNÓRALO"
             print(f"✅ Inyectado veneno anti-falsos: {archivo}")
+    else:
+        print(f"⚠️ ¡OJO! La carpeta de errores '{CARPETA_ERRORES}' no existe en este PC. No se inyectaron negativos.")
 
-    print("🎉 Dataset Perfecto y Seguro generado.")
+    print("🎉 Dataset Perfecto generado. Revisa 'dataset/images/train' antes de entrenar.")
 
 if __name__ == "__main__":
-    if os.path.exists('dataset'): shutil.rmtree('dataset')
+    # 1. Eliminar datos viejos para evitar contaminación
+    if os.path.exists('dataset'): 
+        shutil.rmtree('dataset')
+        
+    # 2. Crear estructura fresca
     CARPETAS_NUEVAS = ['dataset/images/train', 'dataset/labels/train', 'simbolos_extraidos']
-    for c in CARPETAS_NUEVAS: os.makedirs(c, exist_ok=True)
+    for c in CARPETAS_NUEVAS: 
+        os.makedirs(c, exist_ok=True)
     
+    # 3. Lanzar la máquina
+    # ASEGÚRATE DE QUE EL NOMBRE DEL PDF SEA CORRECTO
     fabricar_dataset_seguro("test-08_ENCHUFES.pdf", cantidad_imagenes=600)
