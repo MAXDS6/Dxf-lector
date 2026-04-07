@@ -1,65 +1,129 @@
+import cv2
+import numpy as np
+import math
 import fitz  # PyMuPDF
-import json
+import os
 from google import genai
 from PIL import Image
-import io
 
-def analizar_pdf_completo_con_ia(ruta_pdf):
-    """
-    Toma el PDF completo, lo convierte en imagen de alta resolución 
-    y le pide a Gemini que lea la leyenda y cuente los símbolos automáticamente.
-    """
-    print("   📄 Convirtiendo PDF para los ojos de la IA...")
+def convertir_pdf_a_imagen(ruta_pdf, dpi=400):
     try:
-        # 1. Convertir el PDF a una imagen de alta resolución
         doc = fitz.open(ruta_pdf)
         pagina = doc.load_page(0)
-        # Matriz de zoom para que la IA pueda leer los textos pequeños (aprox 300 DPI)
-        matriz = fitz.Matrix(300/72, 300/72) 
+        zoom = dpi / 72.0
+        matriz = fitz.Matrix(zoom, zoom)
         pix = pagina.get_pixmap(matrix=matriz, alpha=False)
-        
-        # Convertimos a imagen compatible con Gemini
-        img_data = pix.tobytes("png")
-        imagen = Image.open(io.BytesIO(img_data))
-        
+        img_array = np.frombuffer(pix.samples, dtype=np.uint8).reshape(pix.height, pix.width, pix.n)
+        return cv2.cvtColor(img_array, cv2.COLOR_RGB2BGR)
     except Exception as e:
-        return {"error": f"No se pudo procesar el PDF: {e}"}
+        print(f"Error procesando PDF: {e}")
+        return None
 
-    print("   🧠 Gemini está leyendo la leyenda y contando símbolos por todo el plano. Esto tomará unos segundos...")
+def capturar_multiples_recortes(imagen_bgr):
+    """Permite seleccionar MÚLTIPLES símbolos en ráfaga."""
+    # PASO 1: Acercamiento a la leyenda
+    h, w = imagen_bgr.shape[:2]
+    max_h = 850
+    if h > max_h:
+        scale = max_h / h
+        img_display = cv2.resize(imagen_bgr, (int(w * scale), max_h))
+    else:
+        img_display, scale = imagen_bgr, 1.0
+
+    roi_leyenda = cv2.selectROI("1. Encierra TODA la zona de las leyendas (ENTER continuar)", img_display, showCrosshair=False, fromCenter=False)
+    cv2.destroyAllWindows()
+
+    x, y, w_roi, h_roi = roi_leyenda
+    if w_roi == 0 or h_roi == 0: return None
+
+    x_orig, y_orig = int(x / scale), int(y / scale)
+    w_orig, h_orig = int(w_roi / scale), int(h_roi / scale)
+    img_leyenda = imagen_bgr[y_orig:y_orig+h_orig, x_orig:x_orig+w_orig]
+
+    # PASO 2: Selección en Ráfaga
+    h_leyenda = img_leyenda.shape[0]
+    if h_leyenda > 900:
+        escala_leyenda = 900 / h_leyenda
+        img_leyenda_display = cv2.resize(img_leyenda, (int(img_leyenda.shape[1] * escala_leyenda), 900))
+    else:
+        img_leyenda_display, escala_leyenda = img_leyenda, 1.0
+
+    instrucciones = "2. RECORTA SIMBOLO -> PRESIONA ESPACIO. REPITE. (PRESIONA ESC PARA TERMINAR)"
+    # selectROIs permite hacer una lista de recortes
+    rois = cv2.selectROIs(instrucciones, img_leyenda_display, showCrosshair=True, fromCenter=False)
+    cv2.destroyAllWindows()
+
+    if len(rois) == 0: return None
+
+    lista_resultados = []
     
-    # 2. El Prompt Maestro (Ingeniería de Instrucciones)
-    client = genai.Client(api_key="AIzaSyDbqZE6G7hWrBthgh5LEsPZGhfaqld4SOU")
-    prompt = """
-    Eres un ingeniero civil experto en cubicación y lectura de planos.
-    Analiza detalladamente este plano CAD (Especialidad Eléctrica/Iluminación).
-    
-    Tu tarea es EXTRAER y CONTAR todos los elementos.
-    
-    INSTRUCCIONES:
-    1. Busca la LEYENDA o CUADRO DE SIMBOLOGÍA para entender qué figura geométrica corresponde a qué material.
-    2. Si no hay leyenda oficial, busca símbolos que tengan líneas/flechas apuntando hacia textos descriptivos.
-    3. Una vez sepas qué es cada símbolo, búscalo por todo el dibujo de la planta y CUENTA cuántos hay con la mayor precisión posible.
-    4. IGNORA elementos de arquitectura (puertas, muros) y textos irrelevantes.
-    
-    Devuelve ÚNICAMENTE un arreglo JSON válido con este formato exacto:
-    [
-        {"descripcion": "ENCHUFE DE FUERZA ALTO", "cantidad": 12},
-        {"descripcion": "EQUIPO FLUORESCENTE 2X36W", "cantidad": 30}
-    ]
-    Si no encuentras nada, devuelve []. No escribas nada más fuera del JSON.
-    """
-    
-    try:
-        # Usamos el modelo PRO porque requiere razonamiento visual complejo
-        response = client.models.generate_content(
-            model='gemini-2.5-pro', 
-            contents=[prompt, imagen]
-        )
+    # Procesamos todos los cuadritos que dibujaste
+    for i, roi in enumerate(rois):
+        xs, ys, ws, hs = roi
+        if ws == 0 or hs == 0: continue
+
+        x_final, y_final = int(xs / escala_leyenda), int(ys / escala_leyenda)
+        w_final, h_final = int(ws / escala_leyenda), int(hs / escala_leyenda)
         
-        # Limpiar la respuesta para extraer solo el JSON
-        texto = response.text.replace('```json', '').replace('```', '').strip()
-        resultados = json.loads(texto)
-        return resultados
-    except Exception as e:
-        print(f"Error en IA: {response.text if 'response' in locals() else str(e)}")
-        return {"error": "La IA no pudo generar un JSON válido o hubo un error de conexión."}
+        template = img_leyenda[y_final:y_final+h_final, x_final:x_final+w_final]
+
+        # Cortamos hacia la derecha para atrapar el texto de cada símbolo
+        ctx_x1 = max(0, x_final - 100)
+        ctx_y1 = max(0, y_final - 100)
+        ctx_x2 = min(img_leyenda.shape[1], x_final + w_final + 1200)
+        ctx_y2 = min(img_leyenda.shape[0], y_final + h_final + 100)
+
+        context_img = img_leyenda[ctx_y1:ctx_y2, ctx_x1:ctx_x2]
+        ruta_contexto = f"temp_contexto_{i}.png"
+        cv2.imwrite(ruta_contexto, context_img)
+
+        lista_resultados.append((template, ruta_contexto))
+
+    return lista_resultados
+
+def leer_texto_de_imagen(ruta_img_contexto):
+    client = genai.Client(api_key="AIzaSyDbqZE6G7hWrBthgh5LEsPZGhfaqld4SOU")
+    try:
+        imagen = Image.open(ruta_img_contexto)
+        prompt = """
+        Eres un ingeniero evaluando la leyenda de un plano CAD. Extrae la descripción del símbolo principal.
+        REGLAS:
+        1. NO des explicaciones. Solo el nombre.
+        2. IGNORA cantidades ("x3 unid").
+        3. IGNORA letras sueltas de referencia.
+        4. Devuelve ÚNICAMENTE la descripción en MAYÚSCULAS.
+        """
+        response = client.models.generate_content(model='gemini-2.5-flash', contents=[prompt, imagen])
+        return response.text.strip().replace('\n', '')
+    except: return "ELEMENTO DESCONOCIDO"
+
+def contar_simbolos_visualmente(img_plano, template_img, threshold=0.70):
+    plano_gray = cv2.cvtColor(img_plano, cv2.COLOR_BGR2GRAY)
+    template_gray = cv2.cvtColor(template_img, cv2.COLOR_BGR2GRAY)
+
+    puntos_detectados = []
+    angulos = [
+        (0, template_gray),
+        (90, cv2.rotate(template_gray, cv2.ROTATE_90_CLOCKWISE)),
+        (180, cv2.rotate(template_gray, cv2.ROTATE_180)),
+        (270, cv2.rotate(template_gray, cv2.ROTATE_90_COUNTERCLOCKWISE))
+    ]
+
+    for angulo, templ in angulos:
+        res = cv2.matchTemplate(plano_gray, templ, cv2.TM_CCOEFF_NORMED)
+        loc = np.where(res >= threshold)
+        for pt in zip(*loc[::-1]):
+            centro_x = pt[0] + templ.shape[1] // 2
+            centro_y = pt[1] + templ.shape[0] // 2
+            pt_centro = (centro_x, centro_y)
+
+            duplicado = False
+            for p_guardado in puntos_detectados:
+                if math.dist(pt_centro, p_guardado) < 20: 
+                    duplicado = True
+                    break
+            if not duplicado: puntos_detectados.append(pt_centro)
+
+    total = len(puntos_detectados)
+    if total > 0: total -= 1 
+    return total

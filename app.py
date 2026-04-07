@@ -124,8 +124,8 @@ class AppCubicacion:
         except Exception as e: self.log(f"❌ Error: {e}")
         finally: self.root.after(0, lambda: self.btn_procesar.config(state="normal"))
 
-   # ========================================================
-    # FLUJO 2: VISIÓN IA TOTAL (CERO CLICKS)
+  # ========================================================
+    # FLUJO 2: VISIÓN HÍBRIDA EN RÁFAGA (BÚSQUEDA MASIVA)
     # ========================================================
     def lanzar_vision(self):
         pestañas_activas = [p for p, c in self.comboboxes_pestañas.items() if c.get() == "Unidades (IA)"]
@@ -136,61 +136,72 @@ class AppCubicacion:
         pestaña_objetivo = pestañas_activas[0]
 
         self.btn_vision.config(state="disabled")
-        self.log(f"🤖 Invocando a AutoCAD fantasma para exportar '{pestaña_objetivo}'...")
-        
-        threading.Thread(target=self._fase_exportacion_auto_ia, args=(pestaña_objetivo,), daemon=True).start()
+        self.log(f"🤖 Invocando AutoCAD para exportar PDF de '{pestaña_objetivo}'...")
+        threading.Thread(target=self._fase_exportacion_hibrida, args=(pestaña_objetivo,), daemon=True).start()
 
-    def _fase_exportacion_auto_ia(self, pestaña):
+    def _fase_exportacion_hibrida(self, pestaña):
         import motor_autocad
         ruta_pdf_temp = "temp_auto.pdf"
         
         exito, msj = motor_autocad.generar_pdf_nativo(self.ruta_dxf, pestaña, ruta_pdf_temp)
-        
         if not exito:
             self.log(f"❌ {msj}")
             self.root.after(0, lambda: self.btn_vision.config(state="normal"))
             return
             
-        self.log("✅ PDF exportado. Enviando a Gemini 2.5 Pro para análisis global...")
+        self.log("✅ PDF listo. Preparando Escáner en Ráfaga...")
+        img_plano = motor_vision.convertir_pdf_a_imagen(ruta_pdf_temp, dpi=400)
         
-        # Le enviamos el PDF completo a la IA
-        resultados = motor_vision.analizar_pdf_completo_con_ia(ruta_pdf_temp)
+        if img_plano is None:
+            self.root.after(0, lambda: self.btn_vision.config(state="normal"))
+            return
+            
+        self.root.after(0, self._fase_recortes_multiples, img_plano, pestaña, ruta_pdf_temp)
+
+    def _fase_recortes_multiples(self, img_plano, pestaña, ruta_pdf_temp):
+        self.log("⚠️ INSTRUCCIONES: Encierra un símbolo -> Presiona ESPACIO -> Repite con todos los símbolos que quieras contar -> Presiona ESC para terminar.")
         
-        # Borramos el PDF temporal
+        lista_recortes = motor_vision.capturar_multiples_recortes(img_plano)
+        
+        if not lista_recortes:
+            self.log("⚠️ Selección cancelada o vacía.")
+            self.btn_vision.config(state="normal")
+            return
+            
+        self.log(f"🎯 Se seleccionaron {len(lista_recortes)} símbolos distintos. Iniciando análisis IA + Matemático...")
+        threading.Thread(target=self._fase_escaneo_masivo, args=(img_plano, lista_recortes, pestaña, ruta_pdf_temp), daemon=True).start()
+
+    def _fase_escaneo_masivo(self, img_plano, lista_recortes, pestaña, ruta_pdf_temp):
+        if pestaña not in self.reporte_actual:
+            self.reporte_actual[pestaña] = {}
+            
+        for template, ruta_contexto in lista_recortes:
+            # 1. Bautizo por IA
+            nombre = motor_vision.leer_texto_de_imagen(ruta_contexto)
+            self.log(f"\n🏷️ Analizando: {nombre}")
+            
+            # 2. Conteo OpenCV
+            cantidad = motor_vision.contar_simbolos_visualmente(img_plano, template, threshold=0.70)
+            
+            if cantidad > 0:
+                self.reporte_actual[pestaña][f"[IA+VISUAL] {nombre}"] = {"valor": cantidad, "unidad": "u"}
+                self.log(f"   ✅ Se encontraron {cantidad} unidades en el plano.")
+            else:
+                self.log(f"   ⚠️ No se encontraron copias en el plano.")
+                
+            # Limpiar archivo temporal de la imagen de IA
+            if os.path.exists(ruta_contexto):
+                try: os.remove(ruta_contexto)
+                except: pass
+
+        # Limpiar PDF
         if os.path.exists(ruta_pdf_temp):
             try: os.remove(ruta_pdf_temp)
             except: pass
             
-        self.root.after(0, self._procesar_resultados_ia_vision, resultados, pestaña)
-
-    def _procesar_resultados_ia_vision(self, resultados, pestaña):
-        if isinstance(resultados, dict) and "error" in resultados:
-            self.log(f"❌ {resultados['error']}")
-            self.btn_vision.config(state="normal")
-            return
-            
-        if not resultados:
-            self.log("⚠️ La IA no logró encontrar elementos cuantificables.")
-            self.btn_vision.config(state="normal")
-            return
-            
-        if pestaña not in self.reporte_actual:
-            self.reporte_actual[pestaña] = {}
-            
-        # Agregamos todo lo que la IA encontró al reporte de Excel
-        total_items = 0
-        for item in resultados:
-            desc = item.get("descripcion", "DESCONOCIDO").upper()
-            cant = int(item.get("cantidad", 0))
-            if cant > 0:
-                self.reporte_actual[pestaña][f"[IA VISUAL] {desc}"] = {"valor": cant, "unidad": "u"}
-                self.log(f"✅ IA encontró: {cant} unidades de {desc}.")
-                total_items += cant
-                
-        if total_items > 0:
-            self.btn_exportar.config(state="normal")
-            
-        self.btn_vision.config(state="normal")
+        self.log("\n🎉 ESCANEO MASIVO COMPLETADO.")
+        self.root.after(0, lambda: self.btn_exportar.config(state="normal"))
+        self.root.after(0, lambda: self.btn_vision.config(state="normal"))
 
     # ========================================================
     # EXPORTACIÓN
