@@ -52,7 +52,7 @@ def seleccionar_con_zoom(imagen_bgr, titulo):
 # 1. RENDERIZAR PLANO
 # ==========================================
 print("Renderizando plano PDF...")
-doc = fitz.open("test-08_ENCHUFES.pdf")
+doc = fitz.open("test-07_ILUMINACIÓN.pdf")
 pix = doc.load_page(0).get_pixmap(matrix=fitz.Matrix(300/72.0, 300/72.0), alpha=False)
 plano_bgr = cv2.cvtColor(np.frombuffer(pix.samples, dtype=np.uint8).reshape(pix.height, pix.width, pix.n), cv2.COLOR_RGB2BGR)
 h_p, w_p = plano_bgr.shape[:2]
