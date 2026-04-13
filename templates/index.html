@@ -4,654 +4,364 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Lector DXF — Subir Archivo</title>
+    <title>Motor de Precios — Cotización de Materiales</title>
+    <meta name="description" content="Buscador inteligente de precios de materiales de construcción en Chile.">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
     <style>
-        * {
-            margin: 0;
-            padding: 0;
-            box-sizing: border-box;
+        :root {
+            --bg-primary: #0a0a0f;
+            --bg-secondary: #12121a;
+            --bg-tertiary: #1a1a26;
+            --bg-hover: #22223a;
+            --border-primary: #1e1e30;
+            --border-hover: rgba(120, 100, 255, 0.25);
+            --text-primary: #eeeef2;
+            --text-secondary: #8888a0;
+            --text-muted: #55556a;
+            --accent: #7c6aff;
+            --accent-glow: rgba(124, 106, 255, 0.15);
+            --accent-dim: #9b8dff;
+            --accent-bright: #a599ff;
+            --green: #34d399;
+            --green-dim: rgba(52, 211, 153, 0.12);
+            --red: #ef4444;
+            --red-dim: rgba(239, 68, 68, 0.12);
+            --radius: 12px;
+            --radius-sm: 8px;
+            --transition: 0.25s cubic-bezier(0.4, 0, 0.2, 1);
         }
 
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
         body {
-            font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
-            background: #0f0f13;
-            color: #e0e0e6;
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+            background: var(--bg-primary);
+            color: var(--text-primary);
             min-height: 100vh;
             display: flex;
             align-items: center;
             justify-content: center;
-            padding: 2rem 0;
+            padding: 2rem 1rem;
+            -webkit-font-smoothing: antialiased;
+            background-image:
+                radial-gradient(ellipse at 20% 0%, rgba(124, 106, 255, 0.05) 0%, transparent 50%),
+                radial-gradient(ellipse at 80% 100%, rgba(52, 211, 153, 0.03) 0%, transparent 50%);
         }
 
-        .container {
-            width: 100%;
-            max-width: 700px;
-            padding: 2rem;
-        }
+        .container { width: 100%; max-width: 560px; }
 
+        /* HEADER */
+        .header { margin-bottom: 2.5rem; text-align: center; }
+        .header-badge {
+            display: inline-flex; align-items: center; gap: 0.4rem;
+            padding: 0.35rem 0.9rem; background: var(--accent-glow);
+            border: 1px solid rgba(124, 106, 255, 0.2); border-radius: 100px;
+            font-size: 0.7rem; font-weight: 600; color: var(--accent-bright);
+            letter-spacing: 0.06em; text-transform: uppercase; margin-bottom: 1rem;
+        }
         h1 {
-            font-size: 1.75rem;
-            font-weight: 600;
-            margin-bottom: 0.25rem;
-            background: linear-gradient(135deg, #6ee7b7, #3b82f6);
-            background-clip: text;
-            -webkit-background-clip: text;
-            -webkit-text-fill-color: transparent;
+            font-size: 2.2rem; font-weight: 700; letter-spacing: -0.04em; margin-bottom: 0.5rem;
+            background: linear-gradient(135deg, var(--text-primary), var(--accent-dim));
+            -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
         }
+        .subtitle { color: var(--text-muted); font-size: 0.92rem; line-height: 1.5; }
 
-        .subtitle {
-            color: #71717a;
-            font-size: 0.9rem;
-            margin-bottom: 2rem;
+        /* UPLOAD ZONE */
+        .upload-zone {
+            border: 1.5px dashed var(--border-primary); border-radius: var(--radius);
+            padding: 3rem 2rem; text-align: center; cursor: pointer;
+            transition: all var(--transition); background: var(--bg-secondary);
         }
-
-        .upload-area {
-            border: 2px dashed #27272a;
-            border-radius: 12px;
-            padding: 3rem 2rem;
-            text-align: center;
-            cursor: pointer;
-            transition: border-color 0.2s, background 0.2s;
-            background: #18181b;
+        .upload-zone:hover, .upload-zone.dragover {
+            border-color: var(--accent); background: var(--bg-tertiary);
+            box-shadow: 0 0 30px var(--accent-glow);
         }
+        .upload-zone .icon { font-size: 2.5rem; margin-bottom: 0.75rem; opacity: 0.7; }
+        .upload-zone p { color: var(--text-secondary); font-size: 0.9rem; }
+        .upload-zone .hint { font-size: 0.75rem; color: var(--text-muted); margin-top: 0.5rem; }
+        input[type="file"] { display: none; }
 
-        .upload-area:hover,
-        .upload-area.dragover {
-            border-color: #3b82f6;
-            background: #1e1e24;
-        }
-
-        .upload-area .icon {
-            font-size: 2.5rem;
-            margin-bottom: 0.75rem;
-        }
-
-        .upload-area p {
-            color: #a1a1aa;
-            font-size: 0.95rem;
-        }
-
-        .upload-area .hint {
-            font-size: 0.8rem;
-            color: #52525b;
-            margin-top: 0.5rem;
-        }
-
-        input[type="file"] {
-            display: none;
-        }
-
-        .file-name {
-            margin-top: 1rem;
-            padding: 0.5rem 1rem;
-            background: #27272a;
-            border-radius: 8px;
-            font-size: 0.85rem;
-            color: #6ee7b7;
-            display: none;
-        }
-
-        button#submitBtn {
-            margin-top: 1.5rem;
-            width: 100%;
-            padding: 0.85rem;
-            border: none;
-            border-radius: 10px;
-            font-size: 1rem;
-            font-weight: 600;
-            cursor: pointer;
-            background: linear-gradient(135deg, #3b82f6, #6366f1);
-            color: #fff;
-            transition: opacity 0.2s, transform 0.1s;
-            display: none;
-        }
-
-        button#submitBtn:hover {
-            opacity: 0.9;
-        }
-
-        button#submitBtn:active {
-            transform: scale(0.98);
-        }
-
-        button#submitBtn:disabled {
-            opacity: 0.5;
-            cursor: not-allowed;
-        }
-
-        /* --- Section cards --- */
-        .section-card {
-            margin-top: 1.5rem;
-            background: #18181b;
-            border: 1px solid #27272a;
-            border-radius: 12px;
-            padding: 1.5rem;
-            display: none;
+        /* FILE INFO */
+        .file-info {
+            display: none; align-items: center; gap: 0.6rem;
+            padding: 0.7rem 1rem; margin-top: 1rem;
+            background: var(--bg-tertiary); border: 1px solid var(--border-primary);
+            border-radius: var(--radius-sm); font-size: 0.82rem; color: var(--text-secondary);
             animation: fadeIn 0.3s ease;
         }
+        .file-info .file-icon { font-size: 1.1rem; }
+        .file-info .file-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .file-info .file-size { color: var(--text-muted); font-size: 0.75rem; }
 
-        @keyframes fadeIn {
-            from {
-                opacity: 0;
-                transform: translateY(8px);
-            }
+        /* BUTTON */
+        .btn-process {
+            margin-top: 1.25rem; width: 100%; padding: 0.85rem; border: none; border-radius: var(--radius-sm);
+            font-size: 0.95rem; font-weight: 600; font-family: inherit; cursor: pointer;
+            background: var(--accent); color: white; display: none;
+            transition: all var(--transition);
+        }
+        .btn-process:hover {
+            background: var(--accent-dim); transform: translateY(-1px);
+            box-shadow: 0 4px 20px var(--accent-glow);
+        }
+        .btn-process:active { transform: translateY(0); }
+        .btn-process:disabled { opacity: 0.4; cursor: not-allowed; transform: none; box-shadow: none; }
 
-            to {
-                opacity: 1;
-                transform: translateY(0);
-            }
+        .btn-reset {
+            margin-top: 0.75rem; width: 100%; padding: 0.65rem; border: 1px solid var(--border-primary);
+            border-radius: var(--radius-sm); font-size: 0.82rem; font-weight: 500; font-family: inherit;
+            cursor: pointer; background: transparent; color: var(--text-secondary);
+            transition: all var(--transition); display: none;
+        }
+        .btn-reset:hover { border-color: var(--border-hover); color: var(--text-primary); background: var(--bg-tertiary); }
+
+        /* PROGRESS */
+        .progress-section {
+            display: none; margin-top: 2rem; text-align: center;
+            animation: fadeIn 0.3s ease;
+        }
+        .spinner-ring {
+            width: 44px; height: 44px; border: 3px solid var(--border-primary);
+            border-top-color: var(--accent); border-radius: 50%;
+            animation: spin 0.8s linear infinite; margin: 0 auto 1.25rem;
+        }
+        @keyframes spin { to { transform: rotate(360deg); } }
+        .progress-text { color: var(--text-secondary); font-size: 0.88rem; margin-bottom: 0.4rem; }
+        .progress-detail { color: var(--text-muted); font-size: 0.75rem; }
+        .progress-bar-outer {
+            margin-top: 1.25rem; height: 4px; background: var(--bg-tertiary);
+            border-radius: 100px; overflow: hidden;
+        }
+        .progress-bar-inner {
+            height: 100%; background: var(--accent); border-radius: 100px;
+            transition: width 0.5s ease; width: 0%;
         }
 
-        .section-card h2 {
-            font-size: 1.1rem;
-            margin-bottom: 0.5rem;
-            display: flex;
-            align-items: center;
-            gap: 0.5rem;
+        /* SUCCESS */
+        .success-section {
+            display: none; margin-top: 2rem; text-align: center;
+            animation: slideUp 0.4s ease;
+        }
+        .success-icon { font-size: 3rem; margin-bottom: 1rem; }
+        .success-title { font-size: 1.1rem; font-weight: 600; margin-bottom: 0.5rem; color: var(--green); }
+        .success-detail { font-size: 0.85rem; color: var(--text-secondary); margin-bottom: 1.5rem; line-height: 1.5; }
+
+        .btn-download {
+            display: inline-flex; align-items: center; gap: 0.5rem;
+            padding: 0.8rem 2rem; border: none; border-radius: var(--radius-sm);
+            font-size: 0.95rem; font-weight: 600; font-family: inherit; cursor: pointer;
+            background: var(--green); color: #0a0a0f;
+            transition: all var(--transition); text-decoration: none;
+        }
+        .btn-download:hover { opacity: 0.9; transform: translateY(-1px); }
+
+        .btn-another {
+            display: block; margin: 1rem auto 0; padding: 0.6rem 1.5rem;
+            border: 1px solid var(--border-primary); border-radius: var(--radius-sm);
+            font-size: 0.82rem; font-weight: 500; font-family: inherit;
+            cursor: pointer; background: transparent; color: var(--text-secondary);
+            transition: all var(--transition);
+        }
+        .btn-another:hover { border-color: var(--border-hover); color: var(--text-primary); }
+
+        /* ERROR */
+        .error-msg {
+            color: var(--red); background: var(--red-dim);
+            border: 1px solid rgba(239, 68, 68, 0.2); padding: 0.8rem 1rem;
+            border-radius: var(--radius-sm); font-size: 0.85rem;
+            margin-top: 1rem; display: none; animation: fadeIn 0.3s ease;
         }
 
-        .section-card h2 .section-icon {
-            font-size: 1.3rem;
-        }
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+        @keyframes slideUp { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: translateY(0); } }
 
-        .section-card h2 .section-label {
-            color: #6ee7b7;
-        }
-
-        .section-meta {
-            font-size: 0.8rem;
-            color: #52525b;
-            margin-bottom: 1rem;
-        }
-
-        /* --- Tabla de ítems --- */
-        .items-table {
-            width: 100%;
-            border-collapse: collapse;
-            margin-bottom: 0.5rem;
-        }
-
-        .items-table th,
-        .items-table td {
-            padding: 0.6rem 1rem;
-            text-align: left;
-            border-bottom: 1px solid #27272a;
-        }
-
-        .items-table th {
-            font-size: 0.75rem;
-            text-transform: uppercase;
-            letter-spacing: 0.05em;
-            color: #71717a;
-            font-weight: 500;
-        }
-
-        .items-table td {
-            font-size: 0.95rem;
-        }
-
-        .items-table .item-name-cell {
-            font-weight: 700;
-            font-size: 1rem;
-            color: #a78bfa;
-        }
-
-        .items-table .cantidad-cell {
-            font-variant-numeric: tabular-nums;
-            color: #e0e0e6;
-            text-align: right;
-        }
-
-        .items-table .total-row {
-            border-top: 2px solid #3b82f6;
-            border-bottom: none;
-        }
-
-        .items-table .total-row td {
-            font-weight: 700;
-            color: #6ee7b7;
-            padding-top: 0.75rem;
-        }
-
-        .no-items {
-            text-align: center;
-            color: #71717a;
-            padding: 1.5rem;
-            font-size: 0.9rem;
-        }
-
-        /* Enchufes badge color */
-        .enchufes-section h2 .section-label {
-            color: #60a5fa;
-        }
-
-        .enchufes-section .item-name-cell {
-            color: #60a5fa;
-        }
-
-        .enchufes-section .total-row td {
-            color: #60a5fa;
-        }
-
-        /* Terminaciones badge color */
-        .terminaciones-section h2 .section-label {
-            color: #fbbf24;
-        }
-
-        .terminaciones-section .item-name-cell {
-            color: #fbbf24;
-        }
-
-        .terminaciones-section .total-row td {
-            color: #fbbf24;
-        }
-
-        /* --- Debug toggle --- */
-        .debug-toggle {
-            display: inline-block;
-            margin-top: 1.5rem;
-            font-size: 0.78rem;
-            color: #52525b;
-            cursor: pointer;
-            transition: color 0.15s;
-            background: none;
-            border: none;
-            padding: 0;
-            width: auto;
-        }
-
-        .debug-toggle:hover {
-            color: #71717a;
-        }
-
-        .debug-content {
-            display: none;
-            margin-top: 0.75rem;
-        }
-
-        .debug-content pre {
-            background: #0f0f13;
-            padding: 1rem;
-            border-radius: 8px;
-            overflow-x: auto;
-            font-size: 0.78rem;
-            line-height: 1.5;
-            color: #d4d4d8;
-            max-height: 300px;
-        }
-
-        .error {
-            color: #f87171;
-            margin-top: 1rem;
-            font-size: 0.9rem;
-            display: none;
-        }
-
-        .spinner {
-            display: none;
-            margin-top: 1rem;
-            text-align: center;
-            color: #71717a;
+        @media (max-width: 520px) {
+            h1 { font-size: 1.6rem; }
+            .upload-zone { padding: 2rem 1.5rem; }
         }
     </style>
 </head>
 
 <body>
     <div class="container">
-        <h1>Lector DXF</h1>
-        <p class="subtitle">Sube un archivo .dxf para analizar sus capas</p>
-
-        <div class="tab-buttons">
-            <button class="tab-button active" onclick="switchTab('iluminacion')" id="btn-iluminacion">
-                <i class="fas fa-lightbulb"></i> Iluminación
-            </button>
-            <button class="tab-button" onclick="switchTab('enchufes')" id="btn-enchufes">
-                <i class="fas fa-plug"></i> Enchufes
-            </button>
-            <button class="tab-button" onclick="switchTab('sanitario')" id="btn-sanitario">
-                <i class="fas fa-faucet"></i> Sanitario
-            </button>
-            <button class="tab-button" onclick="switchTab('terminaciones')" id="btn-terminaciones">
-                <i class="fas fa-paint-roller"></i> Terminaciones
-            </button>
+        <div class="header">
+            <div class="header-badge">⚡ Motor de Precios v1.0</div>
+            <h1>Cotización Inteligente</h1>
+            <p class="subtitle">Sube el Excel de tu lector DXF y obtén los precios de Sodimac, Easy y Construmart</p>
         </div>
 
-        <div class="upload-area" id="dropZone">
-            <div class="icon">📐</div>
-            <p>Arrastra tu archivo .dxf aquí o haz clic para seleccionarlo</p>
-            <p class="hint">Solo archivos .dxf</p>
+        <!-- STEP 1: Upload -->
+        <div id="uploadStep">
+            <div class="upload-zone" id="dropZone">
+                <div class="icon">📊</div>
+                <p>Arrastra tu archivo Excel aquí o haz clic para seleccionarlo</p>
+                <p class="hint">Acepta archivos .xlsx exportados por tu lector DXF</p>
+            </div>
+            <input type="file" id="fileInput" accept=".xlsx,.xls">
+
+            <div class="file-info" id="fileInfo">
+                <span class="file-icon">📎</span>
+                <span class="file-name" id="fileName"></span>
+                <span class="file-size" id="fileSize"></span>
+            </div>
+
+            <button class="btn-process" id="processBtn">🔍 Buscar Precios</button>
+            <button class="btn-reset" id="resetBtn">↩ Cambiar archivo</button>
         </div>
 
-        <input type="file" id="fileInput" accept=".dxf">
-        <div class="file-name" id="fileName"></div>
-        <button id="submitBtn">Procesar DXF</button>
-        <div class="spinner" id="spinner">⏳ Procesando archivo...</div>
-        <div class="error" id="errorMsg"></div>
+        <!-- Error -->
+        <div class="error-msg" id="errorMsg"></div>
 
-        <!-- Sección Iluminación -->
-        <div class="tab-content" id="content-iluminacion">
-            <div class="section-card" id="iluminacionSection">
-                <h2>
-                    <span class="section-icon">💡</span>
-                    <span class="section-label">Iluminación</span>
-                </h2>
-                <div class="section-meta" id="iluminacionMeta"></div>
-                <div id="iluminacionContent"></div>
+        <!-- STEP 2: Processing -->
+        <div class="progress-section" id="progressSection">
+            <div class="spinner-ring"></div>
+            <p class="progress-text" id="progressText">Buscando precios...</p>
+            <p class="progress-detail" id="progressDetail">Conectando con Sodimac, Easy y Construmart</p>
+            <div class="progress-bar-outer">
+                <div class="progress-bar-inner" id="progressBar"></div>
             </div>
         </div>
 
-        <!-- Sección Enchufes -->
-        <div class="tab-content" id="content-enchufes">
-            <div class="section-card enchufes-section" id="enchufesSection">
-                <h2>
-                    <span class="section-icon">🔌</span>
-                    <span class="section-label">Enchufes / Sistemas Eléctricos</span>
-                </h2>
-                <div class="section-meta" id="enchufesMeta"></div>
-                <div id="enchufesContent"></div>
-            </div>
-        </div>
-
-        <!-- Sección Sanitario -->
-        <div class="tab-content" id="content-sanitario">
-            <div class="section-card sanitario-section" id="sanitarioSection">
-                <h2>
-                    <span class="section-icon">🚽</span>
-                    <span class="section-label">Sanitario</span>
-                </h2>
-                <div class="section-meta" id="sanitarioMeta"></div>
-                <div id="sanitarioContent"></div>
-            </div>
-        </div>
-
-        <!-- Sección Terminaciones -->
-        <div class="tab-content" id="content-terminaciones">
-            <div class="section-card terminaciones-section" id="terminacionesSection">
-                <h2>
-                    <span class="section-icon">🎨</span>
-                    <span class="section-label">Terminaciones</span>
-                </h2>
-                <div class="section-meta" id="terminacionesMeta"></div>
-                <div id="terminacionesContent"></div>
-            </div>
-        </div>
-
-        <!-- Debug JSON -->
-        <button class="debug-toggle" id="debugToggle" style="display:none">▸ Ver JSON completo</button>
-        <div class="debug-content" id="debugContent">
-            <pre id="resultJson"></pre>
+        <!-- STEP 3: Done -->
+        <div class="success-section" id="successSection">
+            <div class="success-icon">✅</div>
+            <p class="success-title">¡Cotización lista!</p>
+            <p class="success-detail" id="successDetail">Se encontraron precios para tus materiales</p>
+            <a class="btn-download" id="downloadBtn" href="#" download>
+                📥 Descargar Excel
+            </a>
+            <button class="btn-another" id="anotherBtn">Procesar otro archivo</button>
         </div>
     </div>
 
     <script>
-        const dropZone = document.getElementById('dropZone');
-        const fileInput = document.getElementById('fileInput');
-        const fileNameEl = document.getElementById('fileName');
-        const submitBtn = document.getElementById('submitBtn');
-        const spinner = document.getElementById('spinner');
-        const errorMsg = document.getElementById('errorMsg');
+        const $ = id => document.getElementById(id);
+        const dropZone    = $('dropZone');
+        const fileInput   = $('fileInput');
+        const fileInfo    = $('fileInfo');
+        const processBtn  = $('processBtn');
+        const resetBtn    = $('resetBtn');
+        const errorMsg    = $('errorMsg');
+        const progressSection = $('progressSection');
+        const successSection  = $('successSection');
 
         let selectedFile = null;
 
         // --- Drag & Drop ---
         dropZone.addEventListener('click', () => fileInput.click());
-        dropZone.addEventListener('dragover', (e) => { e.preventDefault(); dropZone.classList.add('dragover'); });
+        dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('dragover'); });
         dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
-        dropZone.addEventListener('drop', (e) => {
-            e.preventDefault();
-            dropZone.classList.remove('dragover');
+        dropZone.addEventListener('drop', e => {
+            e.preventDefault(); dropZone.classList.remove('dragover');
             if (e.dataTransfer.files[0]) selectFile(e.dataTransfer.files[0]);
         });
-        fileInput.addEventListener('change', () => { if (fileInput.files[0]) selectFile(fileInput.files[0]); });
+        fileInput.addEventListener('change', () => {
+            if (fileInput.files[0]) selectFile(fileInput.files[0]);
+        });
 
         function selectFile(file) {
-            if (!file.name.toLowerCase().endsWith('.dxf')) { showError('Solo se aceptan archivos .dxf'); return; }
+            const ext = file.name.split('.').pop().toLowerCase();
+            if (!['xlsx', 'xls'].includes(ext)) {
+                showError('Solo se aceptan archivos .xlsx o .xls');
+                return;
+            }
             selectedFile = file;
-            fileNameEl.textContent = `📄 ${file.name} (${(file.size / 1024).toFixed(1)} KB)`;
-            fileNameEl.style.display = 'block';
-            submitBtn.style.display = 'block';
+            $('fileName').textContent = file.name;
+            $('fileSize').textContent = `(${(file.size / 1024).toFixed(0)} KB)`;
+            fileInfo.style.display = 'flex';
+            processBtn.style.display = 'block';
+            resetBtn.style.display = 'block';
             errorMsg.style.display = 'none';
-            hideResults();
         }
 
-        function hideResults() {
-            document.getElementById('content-iluminacion').style.display = 'none';
-            document.getElementById('content-enchufes').style.display = 'none';
-            document.getElementById('content-sanitario').style.display = 'none';
-            document.getElementById('content-terminaciones').style.display = 'none';
-            document.getElementById('debugToggle').style.display = 'none';
-            document.getElementById('debugContent').style.display = 'none';
-        }
+        resetBtn.addEventListener('click', resetAll);
+        $('anotherBtn').addEventListener('click', resetAll);
 
-        // --- Tab switching ---
-        function switchTab(tabId) {
-            document.querySelectorAll('.tab-button').forEach(button => {
-                button.classList.remove('active');
-            });
-            document.getElementById(`btn-${tabId}`).classList.add('active');
-
-            document.querySelectorAll('.tab-content').forEach(content => {
-                content.style.display = 'none';
-            });
-            document.getElementById(`content-${tabId}`).style.display = 'block';
-        }
-
-        // Initial tab display
-        switchTab('iluminacion');
-
-        // --- Debug toggle ---
-        document.getElementById('debugToggle').addEventListener('click', () => {
-            const dc = document.getElementById('debugContent');
-            const dt = document.getElementById('debugToggle');
-            const open = dc.style.display === 'block';
-            dc.style.display = open ? 'none' : 'block';
-            dt.textContent = open ? '▸ Ver JSON completo' : '▾ Ocultar JSON';
-        });
-
-        // --- Render illumination table (items by letter) ---
-        function renderIluminacion(data) {
-            const section = document.getElementById('iluminacionSection');
-            const meta = document.getElementById('iluminacionMeta');
-            const content = document.getElementById('iluminacionContent');
-            const layoutName = data.layout || '';
-            const capas = data.capas_en_layout || [];
-
-            if (data.error) {
-                meta.innerHTML = `<span style="color:#f87171">⚠ ${data.error}</span>`;
-            } else {
-                meta.textContent = `Pestaña: ${layoutName} · Capas: ${capas.join(', ') || 'ninguna'}`;
-            }
-
-            const items = data.items || [];
-            if (items.length === 0) {
-                content.innerHTML = `<div class="no-items">No se detectaron ítems de iluminación.</div>`;
-            } else {
-                let html = "";
-
-                // Add Summary Table if exists
-                if (data.resumen_letras && data.resumen_letras.length > 0) {
-                    html += `<div class="section-meta" style="margin-bottom: 0.5rem; color:#a78bfa; font-weight:600;">Resumen Total por Letra</div>`;
-                    html += `<table class="items-table" style="margin-bottom: 2rem;">
-                        <thead><tr><th>Letra</th><th style="text-align:right">Cantidad Restringida</th></tr></thead><tbody>`;
-                    for (const resume of data.resumen_letras) {
-                        html += `<tr>
-                            <td class="item-name-cell">${resume.letra}</td>
-                            <td class="cantidad-cell">${resume.cantidad}</td>
-                        </tr>`;
-                    }
-                    html += `</tbody></table>`;
-                    html += `<div class="section-meta" style="margin-bottom: 0.5rem; color:#6ee7b7; font-weight:600;">Detalle cruzado con Sector</div>`;
-                }
-
-                html += `<table class="items-table">
-                    <thead><tr><th>Ítem (Detalle Espacial)</th><th style="text-align:right">Cantidad</th></tr></thead><tbody>`;
-                for (const item of items) {
-                    html += `<tr>
-                        <td class="item-name-cell">${item.nombre || item.letra}</td>
-                        <td class="cantidad-cell">${item.cantidad}</td>
-                    </tr>`;
-                }
-                html += `<tr class="total-row">
-                    <td>Total (con o sin sector)</td>
-                    <td class="cantidad-cell">${data.total_items}</td>
-                </tr></tbody></table>`;
-                content.innerHTML = html;
-            }
-            section.style.display = 'block';
-        }
-
-        // --- Render enchufes table (items by name) ---
-        function renderEnchufes(data) {
-            const section = document.getElementById('enchufesSection');
-            const meta = document.getElementById('enchufesMeta');
-            const content = document.getElementById('enchufesContent');
-            const layoutName = data.layout || '';
-            const capas = data.capas_en_layout || [];
-
-            if (data.error) {
-                meta.innerHTML = `<span style="color:#f87171">⚠ ${data.error}</span>`;
-            } else {
-                meta.textContent = `Pestaña: ${layoutName} · Capas: ${capas.join(', ') || 'ninguna'}`;
-            }
-
-            const items = data.items || [];
-            if (items.length === 0) {
-                content.innerHTML = `<div class="no-items">No se detectaron enchufes.</div>`;
-            } else {
-                let html = `<table class="items-table">
-                    <thead><tr><th>Tipo</th><th style="text-align:right">Cantidad</th></tr></thead><tbody>`;
-                for (const item of items) {
-                    html += `<tr>
-                        <td class="item-name-cell">${item.nombre}</td>
-                        <td class="cantidad-cell">${item.cantidad}</td>
-                    </tr>`;
-                }
-                html += `<tr class="total-row">
-                    <td>Total</td>
-                    <td class="cantidad-cell">${data.total_items}</td>
-                </tr></tbody></table>`;
-                content.innerHTML = html;
-            }
-            section.style.display = 'block';
-        }
-
-        // --- Render sanitario table (items by name) ---
-        function renderSanitario(data) {
-            const section = document.getElementById('sanitarioSection');
-            const meta = document.getElementById('sanitarioMeta');
-            const content = document.getElementById('sanitarioContent');
-            const layoutName = data.layout || '';
-            const capas = data.capas_en_layout || [];
-
-            if (data.error) {
-                meta.innerHTML = `<span style="color:#f87171">⚠ ${data.error}</span>`;
-            } else {
-                meta.textContent = `Pestaña: ${layoutName} · Capas: ${capas.join(', ') || 'ninguna'}`;
-            }
-
-            const items = data.items || [];
-            if (items.length === 0) {
-                content.innerHTML = `<div class="no-items">No se detectaron ítems sanitarios.</div>`;
-            } else {
-                let html = `<table class="items-table">
-                    <thead><tr><th>Tipo</th><th style="text-align:right">Cantidad</th></tr></thead><tbody>`;
-                for (const item of items) {
-                    html += `<tr>
-                        <td class="item-name-cell">${item.nombre}</td>
-                        <td class="cantidad-cell">${item.cantidad}</td>
-                    </tr>`;
-                }
-                html += `<tr class="total-row">
-                    <td>Total</td>
-                    <td class="cantidad-cell">${data.total_items}</td>
-                </tr></tbody></table>`;
-                content.innerHTML = html;
-            }
-            section.style.display = 'block';
-        }
-
-        // --- Render terminaciones table (grouped by number with dual nomenclature) ---
-        function renderTerminaciones(data) {
-            const section = document.getElementById('terminacionesSection');
-            const meta = document.getElementById('terminacionesMeta');
-            const content = document.getElementById('terminacionesContent');
-            const layoutName = data.layout || '';
-
-            if (data.error) {
-                meta.innerHTML = `<span style="color:#f87171">⚠ ${data.error}</span>`;
-            } else {
-                meta.textContent = `Pestaña: ${layoutName} · Capa de símbolos: SIMBOLO_OBRA`;
-            }
-
-            const items = data.items || [];
-            if (items.length === 0) {
-                content.innerHTML = `<div class="no-items">No se detectaron símbolos de terminaciones.</div>`;
-            } else {
-                let html = `<table class="items-table">
-                    <thead><tr>
-                        <th>Nº</th>
-                        <th>Tipo</th>
-                        <th>Terminación</th>
-                        <th>Tabique</th>
-                        <th style="text-align:right">Cantidad</th>
-                    </tr></thead><tbody>`;
-                for (const item of items) {
-                    html += `<tr>
-                        <td class="item-name-cell" style="font-size:1.1rem;">#${item.numero}</td>
-                        <td style="font-size:0.85rem; color:#a1a1aa;">${item.categoria || '—'}</td>
-                        <td style="font-size:0.85rem; color:#d4d4d8;">${item.terminacion || '—'}</td>
-                        <td style="font-size:0.85rem; color:#d4d4d8;">${item.tabique || '—'}</td>
-                        <td class="cantidad-cell">${item.cantidad}</td>
-                    </tr>`;
-                }
-                html += `<tr class="total-row">
-                    <td colspan="4">Total</td>
-                    <td class="cantidad-cell">${data.total_items}</td>
-                </tr></tbody></table>`;
-                content.innerHTML = html;
-            }
-            section.style.display = 'block';
-        }
-
-        // --- Submit ---
-        submitBtn.addEventListener('click', async () => {
-            if (!selectedFile) return;
-            submitBtn.disabled = true;
-            spinner.style.display = 'block';
+        function resetAll() {
+            selectedFile = null;
+            fileInput.value = '';
+            fileInfo.style.display = 'none';
+            processBtn.style.display = 'none';
+            resetBtn.style.display = 'none';
             errorMsg.style.display = 'none';
-            hideResults();
-
-            const formData = new FormData();
-            formData.append('file', selectedFile);
-
-            try {
-                const res = await fetch('/upload', { method: 'POST', body: formData });
-                const data = await res.json();
-                if (!res.ok) { showError(data.detail || 'Error desconocido'); return; }
-
-                renderIluminacion(data.iluminacion);
-                renderEnchufes(data.enchufes);
-                renderSanitario(data.sanitario);
-                renderTerminaciones(data.terminaciones);
-
-                // Debug JSON
-                document.getElementById('resultJson').textContent = JSON.stringify(data, null, 2);
-                document.getElementById('debugContent').style.display = 'none';
-                document.getElementById('debugToggle').textContent = '▸ Ver JSON completo';
-                document.getElementById('debugToggle').style.display = 'inline-block';
-            } catch (err) {
-                showError('Error de conexión: ' + err.message);
-            } finally {
-                submitBtn.disabled = false;
-                spinner.style.display = 'none';
-            }
-        });
+            $('uploadStep').style.display = 'block';
+            progressSection.style.display = 'none';
+            successSection.style.display = 'none';
+        }
 
         function showError(msg) {
             errorMsg.textContent = '❌ ' + msg;
             errorMsg.style.display = 'block';
         }
+
+        // --- Process ---
+        processBtn.addEventListener('click', async () => {
+            if (!selectedFile) return;
+
+            // Show progress
+            $('uploadStep').style.display = 'none';
+            errorMsg.style.display = 'none';
+            progressSection.style.display = 'block';
+            $('progressBar').style.width = '10%';
+            $('progressText').textContent = 'Subiendo archivo...';
+            $('progressDetail').textContent = selectedFile.name;
+
+            const fd = new FormData();
+            fd.append('file', selectedFile);
+
+            // Animate progress bar slowly
+            let progress = 10;
+            const progressInterval = setInterval(() => {
+                progress = Math.min(progress + Math.random() * 3, 90);
+                $('progressBar').style.width = progress + '%';
+
+                if (progress > 30 && progress < 60) {
+                    $('progressText').textContent = 'Buscando precios en las tiendas...';
+                    $('progressDetail').textContent = 'Consultando Sodimac, Easy y Construmart';
+                } else if (progress >= 60) {
+                    $('progressText').textContent = 'Generando Excel con resultados...';
+                    $('progressDetail').textContent = 'Ya casi está listo';
+                }
+            }, 2000);
+
+            try {
+                const res = await fetch('/process', { method: 'POST', body: fd });
+
+                clearInterval(progressInterval);
+
+                if (!res.ok) {
+                    const err = await res.json().catch(() => ({}));
+                    throw new Error(err.detail || `Error ${res.status}`);
+                }
+
+                // Get the file as blob
+                const blob = await res.blob();
+                const url = URL.createObjectURL(blob);
+
+                // Extract filename from headers
+                const disposition = res.headers.get('content-disposition') || '';
+                const match = disposition.match(/filename="?([^"]+)"?/);
+                const filename = match ? match[1] : selectedFile.name.replace(/\.xlsx?$/i, '_cotizado.xlsx');
+
+                // Show success
+                $('progressBar').style.width = '100%';
+                setTimeout(() => {
+                    progressSection.style.display = 'none';
+                    successSection.style.display = 'block';
+                    $('successDetail').textContent = `Archivo generado: ${filename}`;
+                    $('downloadBtn').href = url;
+                    $('downloadBtn').download = filename;
+                }, 500);
+
+            } catch (err) {
+                clearInterval(progressInterval);
+                progressSection.style.display = 'none';
+                $('uploadStep').style.display = 'block';
+                showError(err.message);
+            }
+        });
     </script>
 </body>
-
 </html>

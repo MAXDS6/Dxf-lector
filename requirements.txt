@@ -1,5 +1,8 @@
 fastapi
 uvicorn[standard]
 python-multipart
-ezdxf
 jinja2
+rapidfuzz
+playwright
+aiosqlite
+openpyxl
