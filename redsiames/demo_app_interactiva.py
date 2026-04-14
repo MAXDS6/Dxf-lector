@@ -9,6 +9,8 @@ from tkinter import simpledialog, messagebox
 import time
 from torch.utils.data import Dataset, DataLoader
 from torch.amp import autocast, GradScaler
+from openpyxl import Workbook
+from openpyxl.styles import Font, Alignment, PatternFill, Border, Side
 import warnings
 warnings.filterwarnings("ignore")
 
@@ -227,4 +229,62 @@ for (gx, gy, gw, gh) in cajas_validadas:
     cv2.putText(plano_bgr, nombre_simbolo, (gx, gy-10), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 150, 0), 2)
 
 cv2.imwrite(f"Demo_Resultados_{nombre_simbolo}.jpg", cv2.resize(plano_bgr, (0,0), fx=0.5, fy=0.5))
-messagebox.showinfo("Finalizado", f"Total de '{nombre_simbolo}' contabilizados: {len(cajas_validadas)}\n\nPlano guardado como 'Demo_Resultados_{nombre_simbolo}.jpg'.")
+
+# ==========================================
+# 9. EXPORTAR EXCEL CON CONTEO
+# ==========================================
+excel_nombre = f"Conteo_{nombre_simbolo}.xlsx"
+wb = Workbook()
+ws = wb.active
+ws.title = "Conteo"
+
+# Estilos
+header_font = Font(name='Calibri', bold=True, size=12, color='FFFFFF')
+header_fill = PatternFill(start_color='4472C4', end_color='4472C4', fill_type='solid')
+title_font = Font(name='Calibri', bold=True, size=14)
+thin_border = Border(
+    left=Side(style='thin'), right=Side(style='thin'),
+    top=Side(style='thin'), bottom=Side(style='thin')
+)
+
+# Titulo y resumen
+ws.merge_cells('A1:F1')
+ws['A1'] = f"Conteo de símbolo: {nombre_simbolo}"
+ws['A1'].font = title_font
+ws['A1'].alignment = Alignment(horizontal='center')
+
+ws['A3'] = 'Símbolo'
+ws['B3'] = nombre_simbolo
+ws['A3'].font = Font(bold=True)
+
+ws['A4'] = 'Total encontrados'
+ws['B4'] = len(cajas_validadas)
+ws['A4'].font = Font(bold=True)
+ws['B4'].font = Font(bold=True, size=12, color='008000')
+
+# Encabezados de tabla
+encabezados = ['#', 'X', 'Y', 'Ancho', 'Alto', 'Centro X', 'Centro Y']
+for col_idx, enc in enumerate(encabezados, 1):
+    celda = ws.cell(row=6, column=col_idx, value=enc)
+    celda.font = header_font
+    celda.fill = header_fill
+    celda.alignment = Alignment(horizontal='center')
+    celda.border = thin_border
+
+# Datos de cada detección
+for i, (gx, gy, gw, gh) in enumerate(cajas_validadas, 1):
+    fila = 6 + i
+    datos_fila = [i, gx, gy, gw, gh, gx + gw // 2, gy + gh // 2]
+    for col_idx, valor in enumerate(datos_fila, 1):
+        celda = ws.cell(row=fila, column=col_idx, value=valor)
+        celda.alignment = Alignment(horizontal='center')
+        celda.border = thin_border
+
+# Ajustar anchos de columna
+for col_idx in range(1, len(encabezados) + 1):
+    ws.column_dimensions[chr(64 + col_idx)].width = 14
+
+wb.save(excel_nombre)
+print(f"📊 Excel guardado: {excel_nombre}")
+
+messagebox.showinfo("Finalizado", f"Total de '{nombre_simbolo}' contabilizados: {len(cajas_validadas)}\n\nArchivos generados:\n• Plano: 'Demo_Resultados_{nombre_simbolo}.jpg'\n• Excel: '{excel_nombre}'")

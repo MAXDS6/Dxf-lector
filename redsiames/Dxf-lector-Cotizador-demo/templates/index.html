@@ -1,0 +1,657 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Lector DXF — Subir Archivo</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+            background: #0f0f13;
+            color: #e0e0e6;
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 2rem 0;
+        }
+
+        .container {
+            width: 100%;
+            max-width: 700px;
+            padding: 2rem;
+        }
+
+        h1 {
+            font-size: 1.75rem;
+            font-weight: 600;
+            margin-bottom: 0.25rem;
+            background: linear-gradient(135deg, #6ee7b7, #3b82f6);
+            background-clip: text;
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .subtitle {
+            color: #71717a;
+            font-size: 0.9rem;
+            margin-bottom: 2rem;
+        }
+
+        .upload-area {
+            border: 2px dashed #27272a;
+            border-radius: 12px;
+            padding: 3rem 2rem;
+            text-align: center;
+            cursor: pointer;
+            transition: border-color 0.2s, background 0.2s;
+            background: #18181b;
+        }
+
+        .upload-area:hover,
+        .upload-area.dragover {
+            border-color: #3b82f6;
+            background: #1e1e24;
+        }
+
+        .upload-area .icon {
+            font-size: 2.5rem;
+            margin-bottom: 0.75rem;
+        }
+
+        .upload-area p {
+            color: #a1a1aa;
+            font-size: 0.95rem;
+        }
+
+        .upload-area .hint {
+            font-size: 0.8rem;
+            color: #52525b;
+            margin-top: 0.5rem;
+        }
+
+        input[type="file"] {
+            display: none;
+        }
+
+        .file-name {
+            margin-top: 1rem;
+            padding: 0.5rem 1rem;
+            background: #27272a;
+            border-radius: 8px;
+            font-size: 0.85rem;
+            color: #6ee7b7;
+            display: none;
+        }
+
+        button#submitBtn {
+            margin-top: 1.5rem;
+            width: 100%;
+            padding: 0.85rem;
+            border: none;
+            border-radius: 10px;
+            font-size: 1rem;
+            font-weight: 600;
+            cursor: pointer;
+            background: linear-gradient(135deg, #3b82f6, #6366f1);
+            color: #fff;
+            transition: opacity 0.2s, transform 0.1s;
+            display: none;
+        }
+
+        button#submitBtn:hover {
+            opacity: 0.9;
+        }
+
+        button#submitBtn:active {
+            transform: scale(0.98);
+        }
+
+        button#submitBtn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        /* --- Section cards --- */
+        .section-card {
+            margin-top: 1.5rem;
+            background: #18181b;
+            border: 1px solid #27272a;
+            border-radius: 12px;
+            padding: 1.5rem;
+            display: none;
+            animation: fadeIn 0.3s ease;
+        }
+
+        @keyframes fadeIn {
+            from {
+                opacity: 0;
+                transform: translateY(8px);
+            }
+
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .section-card h2 {
+            font-size: 1.1rem;
+            margin-bottom: 0.5rem;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        .section-card h2 .section-icon {
+            font-size: 1.3rem;
+        }
+
+        .section-card h2 .section-label {
+            color: #6ee7b7;
+        }
+
+        .section-meta {
+            font-size: 0.8rem;
+            color: #52525b;
+            margin-bottom: 1rem;
+        }
+
+        /* --- Tabla de ítems --- */
+        .items-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-bottom: 0.5rem;
+        }
+
+        .items-table th,
+        .items-table td {
+            padding: 0.6rem 1rem;
+            text-align: left;
+            border-bottom: 1px solid #27272a;
+        }
+
+        .items-table th {
+            font-size: 0.75rem;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            color: #71717a;
+            font-weight: 500;
+        }
+
+        .items-table td {
+            font-size: 0.95rem;
+        }
+
+        .items-table .item-name-cell {
+            font-weight: 700;
+            font-size: 1rem;
+            color: #a78bfa;
+        }
+
+        .items-table .cantidad-cell {
+            font-variant-numeric: tabular-nums;
+            color: #e0e0e6;
+            text-align: right;
+        }
+
+        .items-table .total-row {
+            border-top: 2px solid #3b82f6;
+            border-bottom: none;
+        }
+
+        .items-table .total-row td {
+            font-weight: 700;
+            color: #6ee7b7;
+            padding-top: 0.75rem;
+        }
+
+        .no-items {
+            text-align: center;
+            color: #71717a;
+            padding: 1.5rem;
+            font-size: 0.9rem;
+        }
+
+        /* Enchufes badge color */
+        .enchufes-section h2 .section-label {
+            color: #60a5fa;
+        }
+
+        .enchufes-section .item-name-cell {
+            color: #60a5fa;
+        }
+
+        .enchufes-section .total-row td {
+            color: #60a5fa;
+        }
+
+        /* Terminaciones badge color */
+        .terminaciones-section h2 .section-label {
+            color: #fbbf24;
+        }
+
+        .terminaciones-section .item-name-cell {
+            color: #fbbf24;
+        }
+
+        .terminaciones-section .total-row td {
+            color: #fbbf24;
+        }
+
+        /* --- Debug toggle --- */
+        .debug-toggle {
+            display: inline-block;
+            margin-top: 1.5rem;
+            font-size: 0.78rem;
+            color: #52525b;
+            cursor: pointer;
+            transition: color 0.15s;
+            background: none;
+            border: none;
+            padding: 0;
+            width: auto;
+        }
+
+        .debug-toggle:hover {
+            color: #71717a;
+        }
+
+        .debug-content {
+            display: none;
+            margin-top: 0.75rem;
+        }
+
+        .debug-content pre {
+            background: #0f0f13;
+            padding: 1rem;
+            border-radius: 8px;
+            overflow-x: auto;
+            font-size: 0.78rem;
+            line-height: 1.5;
+            color: #d4d4d8;
+            max-height: 300px;
+        }
+
+        .error {
+            color: #f87171;
+            margin-top: 1rem;
+            font-size: 0.9rem;
+            display: none;
+        }
+
+        .spinner {
+            display: none;
+            margin-top: 1rem;
+            text-align: center;
+            color: #71717a;
+        }
+    </style>
+</head>
+
+<body>
+    <div class="container">
+        <h1>Lector DXF</h1>
+        <p class="subtitle">Sube un archivo .dxf para analizar sus capas</p>
+
+        <div class="tab-buttons">
+            <button class="tab-button active" onclick="switchTab('iluminacion')" id="btn-iluminacion">
+                <i class="fas fa-lightbulb"></i> Iluminación
+            </button>
+            <button class="tab-button" onclick="switchTab('enchufes')" id="btn-enchufes">
+                <i class="fas fa-plug"></i> Enchufes
+            </button>
+            <button class="tab-button" onclick="switchTab('sanitario')" id="btn-sanitario">
+                <i class="fas fa-faucet"></i> Sanitario
+            </button>
+            <button class="tab-button" onclick="switchTab('terminaciones')" id="btn-terminaciones">
+                <i class="fas fa-paint-roller"></i> Terminaciones
+            </button>
+        </div>
+
+        <div class="upload-area" id="dropZone">
+            <div class="icon">📐</div>
+            <p>Arrastra tu archivo .dxf aquí o haz clic para seleccionarlo</p>
+            <p class="hint">Solo archivos .dxf</p>
+        </div>
+
+        <input type="file" id="fileInput" accept=".dxf">
+        <div class="file-name" id="fileName"></div>
+        <button id="submitBtn">Procesar DXF</button>
+        <div class="spinner" id="spinner">⏳ Procesando archivo...</div>
+        <div class="error" id="errorMsg"></div>
+
+        <!-- Sección Iluminación -->
+        <div class="tab-content" id="content-iluminacion">
+            <div class="section-card" id="iluminacionSection">
+                <h2>
+                    <span class="section-icon">💡</span>
+                    <span class="section-label">Iluminación</span>
+                </h2>
+                <div class="section-meta" id="iluminacionMeta"></div>
+                <div id="iluminacionContent"></div>
+            </div>
+        </div>
+
+        <!-- Sección Enchufes -->
+        <div class="tab-content" id="content-enchufes">
+            <div class="section-card enchufes-section" id="enchufesSection">
+                <h2>
+                    <span class="section-icon">🔌</span>
+                    <span class="section-label">Enchufes / Sistemas Eléctricos</span>
+                </h2>
+                <div class="section-meta" id="enchufesMeta"></div>
+                <div id="enchufesContent"></div>
+            </div>
+        </div>
+
+        <!-- Sección Sanitario -->
+        <div class="tab-content" id="content-sanitario">
+            <div class="section-card sanitario-section" id="sanitarioSection">
+                <h2>
+                    <span class="section-icon">🚽</span>
+                    <span class="section-label">Sanitario</span>
+                </h2>
+                <div class="section-meta" id="sanitarioMeta"></div>
+                <div id="sanitarioContent"></div>
+            </div>
+        </div>
+
+        <!-- Sección Terminaciones -->
+        <div class="tab-content" id="content-terminaciones">
+            <div class="section-card terminaciones-section" id="terminacionesSection">
+                <h2>
+                    <span class="section-icon">🎨</span>
+                    <span class="section-label">Terminaciones</span>
+                </h2>
+                <div class="section-meta" id="terminacionesMeta"></div>
+                <div id="terminacionesContent"></div>
+            </div>
+        </div>
+
+        <!-- Debug JSON -->
+        <button class="debug-toggle" id="debugToggle" style="display:none">▸ Ver JSON completo</button>
+        <div class="debug-content" id="debugContent">
+            <pre id="resultJson"></pre>
+        </div>
+    </div>
+
+    <script>
+        const dropZone = document.getElementById('dropZone');
+        const fileInput = document.getElementById('fileInput');
+        const fileNameEl = document.getElementById('fileName');
+        const submitBtn = document.getElementById('submitBtn');
+        const spinner = document.getElementById('spinner');
+        const errorMsg = document.getElementById('errorMsg');
+
+        let selectedFile = null;
+
+        // --- Drag & Drop ---
+        dropZone.addEventListener('click', () => fileInput.click());
+        dropZone.addEventListener('dragover', (e) => { e.preventDefault(); dropZone.classList.add('dragover'); });
+        dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
+        dropZone.addEventListener('drop', (e) => {
+            e.preventDefault();
+            dropZone.classList.remove('dragover');
+            if (e.dataTransfer.files[0]) selectFile(e.dataTransfer.files[0]);
+        });
+        fileInput.addEventListener('change', () => { if (fileInput.files[0]) selectFile(fileInput.files[0]); });
+
+        function selectFile(file) {
+            if (!file.name.toLowerCase().endsWith('.dxf')) { showError('Solo se aceptan archivos .dxf'); return; }
+            selectedFile = file;
+            fileNameEl.textContent = `📄 ${file.name} (${(file.size / 1024).toFixed(1)} KB)`;
+            fileNameEl.style.display = 'block';
+            submitBtn.style.display = 'block';
+            errorMsg.style.display = 'none';
+            hideResults();
+        }
+
+        function hideResults() {
+            document.getElementById('content-iluminacion').style.display = 'none';
+            document.getElementById('content-enchufes').style.display = 'none';
+            document.getElementById('content-sanitario').style.display = 'none';
+            document.getElementById('content-terminaciones').style.display = 'none';
+            document.getElementById('debugToggle').style.display = 'none';
+            document.getElementById('debugContent').style.display = 'none';
+        }
+
+        // --- Tab switching ---
+        function switchTab(tabId) {
+            document.querySelectorAll('.tab-button').forEach(button => {
+                button.classList.remove('active');
+            });
+            document.getElementById(`btn-${tabId}`).classList.add('active');
+
+            document.querySelectorAll('.tab-content').forEach(content => {
+                content.style.display = 'none';
+            });
+            document.getElementById(`content-${tabId}`).style.display = 'block';
+        }
+
+        // Initial tab display
+        switchTab('iluminacion');
+
+        // --- Debug toggle ---
+        document.getElementById('debugToggle').addEventListener('click', () => {
+            const dc = document.getElementById('debugContent');
+            const dt = document.getElementById('debugToggle');
+            const open = dc.style.display === 'block';
+            dc.style.display = open ? 'none' : 'block';
+            dt.textContent = open ? '▸ Ver JSON completo' : '▾ Ocultar JSON';
+        });
+
+        // --- Render illumination table (items by letter) ---
+        function renderIluminacion(data) {
+            const section = document.getElementById('iluminacionSection');
+            const meta = document.getElementById('iluminacionMeta');
+            const content = document.getElementById('iluminacionContent');
+            const layoutName = data.layout || '';
+            const capas = data.capas_en_layout || [];
+
+            if (data.error) {
+                meta.innerHTML = `<span style="color:#f87171">⚠ ${data.error}</span>`;
+            } else {
+                meta.textContent = `Pestaña: ${layoutName} · Capas: ${capas.join(', ') || 'ninguna'}`;
+            }
+
+            const items = data.items || [];
+            if (items.length === 0) {
+                content.innerHTML = `<div class="no-items">No se detectaron ítems de iluminación.</div>`;
+            } else {
+                let html = "";
+
+                // Add Summary Table if exists
+                if (data.resumen_letras && data.resumen_letras.length > 0) {
+                    html += `<div class="section-meta" style="margin-bottom: 0.5rem; color:#a78bfa; font-weight:600;">Resumen Total por Letra</div>`;
+                    html += `<table class="items-table" style="margin-bottom: 2rem;">
+                        <thead><tr><th>Letra</th><th style="text-align:right">Cantidad Restringida</th></tr></thead><tbody>`;
+                    for (const resume of data.resumen_letras) {
+                        html += `<tr>
+                            <td class="item-name-cell">${resume.letra}</td>
+                            <td class="cantidad-cell">${resume.cantidad}</td>
+                        </tr>`;
+                    }
+                    html += `</tbody></table>`;
+                    html += `<div class="section-meta" style="margin-bottom: 0.5rem; color:#6ee7b7; font-weight:600;">Detalle cruzado con Sector</div>`;
+                }
+
+                html += `<table class="items-table">
+                    <thead><tr><th>Ítem (Detalle Espacial)</th><th style="text-align:right">Cantidad</th></tr></thead><tbody>`;
+                for (const item of items) {
+                    html += `<tr>
+                        <td class="item-name-cell">${item.nombre || item.letra}</td>
+                        <td class="cantidad-cell">${item.cantidad}</td>
+                    </tr>`;
+                }
+                html += `<tr class="total-row">
+                    <td>Total (con o sin sector)</td>
+                    <td class="cantidad-cell">${data.total_items}</td>
+                </tr></tbody></table>`;
+                content.innerHTML = html;
+            }
+            section.style.display = 'block';
+        }
+
+        // --- Render enchufes table (items by name) ---
+        function renderEnchufes(data) {
+            const section = document.getElementById('enchufesSection');
+            const meta = document.getElementById('enchufesMeta');
+            const content = document.getElementById('enchufesContent');
+            const layoutName = data.layout || '';
+            const capas = data.capas_en_layout || [];
+
+            if (data.error) {
+                meta.innerHTML = `<span style="color:#f87171">⚠ ${data.error}</span>`;
+            } else {
+                meta.textContent = `Pestaña: ${layoutName} · Capas: ${capas.join(', ') || 'ninguna'}`;
+            }
+
+            const items = data.items || [];
+            if (items.length === 0) {
+                content.innerHTML = `<div class="no-items">No se detectaron enchufes.</div>`;
+            } else {
+                let html = `<table class="items-table">
+                    <thead><tr><th>Tipo</th><th style="text-align:right">Cantidad</th></tr></thead><tbody>`;
+                for (const item of items) {
+                    html += `<tr>
+                        <td class="item-name-cell">${item.nombre}</td>
+                        <td class="cantidad-cell">${item.cantidad}</td>
+                    </tr>`;
+                }
+                html += `<tr class="total-row">
+                    <td>Total</td>
+                    <td class="cantidad-cell">${data.total_items}</td>
+                </tr></tbody></table>`;
+                content.innerHTML = html;
+            }
+            section.style.display = 'block';
+        }
+
+        // --- Render sanitario table (items by name) ---
+        function renderSanitario(data) {
+            const section = document.getElementById('sanitarioSection');
+            const meta = document.getElementById('sanitarioMeta');
+            const content = document.getElementById('sanitarioContent');
+            const layoutName = data.layout || '';
+            const capas = data.capas_en_layout || [];
+
+            if (data.error) {
+                meta.innerHTML = `<span style="color:#f87171">⚠ ${data.error}</span>`;
+            } else {
+                meta.textContent = `Pestaña: ${layoutName} · Capas: ${capas.join(', ') || 'ninguna'}`;
+            }
+
+            const items = data.items || [];
+            if (items.length === 0) {
+                content.innerHTML = `<div class="no-items">No se detectaron ítems sanitarios.</div>`;
+            } else {
+                let html = `<table class="items-table">
+                    <thead><tr><th>Tipo</th><th style="text-align:right">Cantidad</th></tr></thead><tbody>`;
+                for (const item of items) {
+                    html += `<tr>
+                        <td class="item-name-cell">${item.nombre}</td>
+                        <td class="cantidad-cell">${item.cantidad}</td>
+                    </tr>`;
+                }
+                html += `<tr class="total-row">
+                    <td>Total</td>
+                    <td class="cantidad-cell">${data.total_items}</td>
+                </tr></tbody></table>`;
+                content.innerHTML = html;
+            }
+            section.style.display = 'block';
+        }
+
+        // --- Render terminaciones table (grouped by number with dual nomenclature) ---
+        function renderTerminaciones(data) {
+            const section = document.getElementById('terminacionesSection');
+            const meta = document.getElementById('terminacionesMeta');
+            const content = document.getElementById('terminacionesContent');
+            const layoutName = data.layout || '';
+
+            if (data.error) {
+                meta.innerHTML = `<span style="color:#f87171">⚠ ${data.error}</span>`;
+            } else {
+                meta.textContent = `Pestaña: ${layoutName} · Capa de símbolos: SIMBOLO_OBRA`;
+            }
+
+            const items = data.items || [];
+            if (items.length === 0) {
+                content.innerHTML = `<div class="no-items">No se detectaron símbolos de terminaciones.</div>`;
+            } else {
+                let html = `<table class="items-table">
+                    <thead><tr>
+                        <th>Nº</th>
+                        <th>Tipo</th>
+                        <th>Terminación</th>
+                        <th>Tabique</th>
+                        <th style="text-align:right">Cantidad</th>
+                    </tr></thead><tbody>`;
+                for (const item of items) {
+                    html += `<tr>
+                        <td class="item-name-cell" style="font-size:1.1rem;">#${item.numero}</td>
+                        <td style="font-size:0.85rem; color:#a1a1aa;">${item.categoria || '—'}</td>
+                        <td style="font-size:0.85rem; color:#d4d4d8;">${item.terminacion || '—'}</td>
+                        <td style="font-size:0.85rem; color:#d4d4d8;">${item.tabique || '—'}</td>
+                        <td class="cantidad-cell">${item.cantidad}</td>
+                    </tr>`;
+                }
+                html += `<tr class="total-row">
+                    <td colspan="4">Total</td>
+                    <td class="cantidad-cell">${data.total_items}</td>
+                </tr></tbody></table>`;
+                content.innerHTML = html;
+            }
+            section.style.display = 'block';
+        }
+
+        // --- Submit ---
+        submitBtn.addEventListener('click', async () => {
+            if (!selectedFile) return;
+            submitBtn.disabled = true;
+            spinner.style.display = 'block';
+            errorMsg.style.display = 'none';
+            hideResults();
+
+            const formData = new FormData();
+            formData.append('file', selectedFile);
+
+            try {
+                const res = await fetch('/upload', { method: 'POST', body: formData });
+                const data = await res.json();
+                if (!res.ok) { showError(data.detail || 'Error desconocido'); return; }
+
+                renderIluminacion(data.iluminacion);
+                renderEnchufes(data.enchufes);
+                renderSanitario(data.sanitario);
+                renderTerminaciones(data.terminaciones);
+
+                // Debug JSON
+                document.getElementById('resultJson').textContent = JSON.stringify(data, null, 2);
+                document.getElementById('debugContent').style.display = 'none';
+                document.getElementById('debugToggle').textContent = '▸ Ver JSON completo';
+                document.getElementById('debugToggle').style.display = 'inline-block';
+            } catch (err) {
+                showError('Error de conexión: ' + err.message);
+            } finally {
+                submitBtn.disabled = false;
+                spinner.style.display = 'none';
+            }
+        });
+
+        function showError(msg) {
+            errorMsg.textContent = '❌ ' + msg;
+            errorMsg.style.display = 'block';
+        }
+    </script>
+</body>
+
+</html>

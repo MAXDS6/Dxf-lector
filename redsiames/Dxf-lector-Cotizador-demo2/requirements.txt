@@ -1,0 +1,14 @@
+fastapi
+uvicorn[standard]
+python-multipart
+jinja2
+rapidfuzz
+playwright
+aiosqlite
+openpyxl
+ezdxf
+matplotlib
+pymupdf
+torch
+torchvision
+opencv-python
