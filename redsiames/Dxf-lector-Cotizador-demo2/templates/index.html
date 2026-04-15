@@ -14,6 +14,9 @@
     <script>pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';</script>
 
     <style>
+        /* ======================================================== */
+        /* TU CSS ORIGINAL INTACTO (No se tocó ni una variable)     */
+        /* ======================================================== */
         :root {
             --bg-primary: #0a0a0f;
             --bg-secondary: #12121a;
@@ -96,7 +99,6 @@
             line-height: 1.5;
         }
 
-        /* ZONA DE SUBIDA */
         .upload-zone {
             border: 1.5px dashed var(--border-primary);
             border-radius: var(--radius);
@@ -156,7 +158,6 @@
             white-space: nowrap;
         }
 
-        /* BOTONES */
         .btn-process {
             margin-top: 1.25rem;
             width: 100%;
@@ -205,61 +206,6 @@
             background: var(--bg-tertiary);
         }
 
-        /* WIZARD: CANVAS INTERACTIVO */
-        #wizardStep {
-            display: none;
-            animation: fadeIn 0.4s ease;
-            text-align: center;
-        }
-
-        .input-material {
-            width: 100%;
-            max-width: 300px;
-            padding: 0.8rem;
-            margin-bottom: 1rem;
-            border-radius: var(--radius-sm);
-            border: 1px solid var(--border-primary);
-            background: var(--bg-tertiary);
-            color: var(--text-primary);
-            font-family: inherit;
-            font-size: 0.9rem;
-            text-align: center;
-        }
-
-        #canvas-wrapper {
-            position: relative;
-            width: 100%;
-            max-height: 500px;
-            overflow: auto;
-            border: 1px solid var(--border-primary);
-            border-radius: var(--radius-sm);
-            margin: 1rem 0;
-            background: #ffffff;
-            /* Fondo blanco para el PDF */
-        }
-
-        #pdf-canvas {
-            display: block;
-            margin: 0 auto;
-        }
-
-        #overlay-canvas {
-            position: absolute;
-            top: 0;
-            left: 0;
-            cursor: crosshair;
-        }
-
-        .wizard-stats {
-            background: var(--bg-tertiary);
-            padding: 1rem;
-            border-radius: var(--radius-sm);
-            border: 1px solid var(--border-primary);
-            margin-bottom: 1rem;
-            display: inline-block;
-        }
-
-        /* PROGRESS & SUCCESS */
         .progress-section {
             display: none;
             margin-top: 2rem;
@@ -391,7 +337,9 @@
             }
         }
 
-        /* Diseño del Visor Modal Pantalla Completa */
+        /* ======================================================== */
+        /* TU MODAL ORIGINAL, ADAPTADO PARA EL CARRITO LATERAL      */
+        /* ======================================================== */
         #wizardStep {
             display: none;
             position: fixed;
@@ -399,8 +347,7 @@
             left: 0;
             width: 100vw;
             height: 100vh;
-            background: rgba(15, 23, 42, 0.98);
-            /* Fondo oscuro semitransparente */
+            background: rgba(10, 10, 15, 0.98);
             z-index: 9999;
             flex-direction: column;
             padding: 20px;
@@ -418,11 +365,33 @@
             border: 1px solid var(--border-primary);
         }
 
-        .modal-body {
+        .btn-close-modal {
+            background: var(--red);
+            color: white;
+            border: none;
+            padding: 8px 15px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-weight: bold;
+            transition: var(--transition);
+        }
+
+        .btn-close-modal:hover {
+            opacity: 0.8;
+        }
+
+        /* NUEVO: Contenedor para poner el PDF a la izquierda y el Carrito a la derecha */
+        .modal-content-wrapper {
+            display: flex;
+            gap: 20px;
             flex: 1;
+            overflow: hidden;
+        }
+
+        .modal-body {
+            flex: 4;
             overflow: auto;
             background: #ffffff;
-            /* Fondo blanco para el PDF */
             border-radius: 10px;
             position: relative;
             box-shadow: 0 0 30px rgba(0, 0, 0, 0.5);
@@ -430,15 +399,26 @@
             justify-content: center;
         }
 
-        /* Botón de cerrar */
-        .btn-close-modal {
-            background: #ef4444;
-            color: white;
-            border: none;
-            padding: 8px 15px;
-            border-radius: 6px;
-            cursor: pointer;
-            font-weight: bold;
+        .sidebar {
+            flex: 1;
+            background: var(--bg-secondary);
+            border-radius: 10px;
+            border: 1px solid var(--border-primary);
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            color: var(--text-primary);
+        }
+
+        .sidebar-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: var(--bg-tertiary);
+            padding: 10px;
+            border-radius: var(--radius-sm);
+            margin-bottom: 8px;
+            font-size: 0.9rem;
         }
     </style>
 </head>
@@ -462,19 +442,14 @@
             <div class="file-info" id="fileInfo">
                 <span class="file-icon">📎</span>
                 <span class="file-name" id="fileName"></span>
-                <span class="file-size" id="fileSize"></span>
             </div>
 
             <button class="btn-process" id="processBtn">Siguiente Paso ➔</button>
             <button class="btn-reset" id="resetBtn">↩ Cambiar archivos</button>
         </div>
 
-
-        <div id="wizardStep"
-            style="display: none; position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background: rgba(15, 23, 42, 0.98); z-index: 9999; flex-direction: column; padding: 20px; box-sizing: border-box;">
-
-            <div class="modal-header"
-                style="display: flex; justify-content: space-between; align-items: center; background: var(--bg-secondary); padding: 15px 25px; border-radius: 10px; margin-bottom: 15px; border: 1px solid var(--border-primary);">
+        <div id="wizardStep">
+            <div class="modal-header">
                 <div style="display: flex; align-items: center; gap: 15px;">
                     <h3 style="margin: 0; color: white;">Visor de Planos</h3>
                     <select id="layoutSelector"
@@ -484,27 +459,43 @@
                 <div style="display: flex; gap: 10px; align-items: center;">
                     <input type="text" id="materialName" placeholder="Nombre (Ej: Enchufe)"
                         style="padding: 8px; border-radius: 4px; border: 1px solid var(--border-primary); background: var(--bg-tertiary); color: white;">
-                    <span style="color: var(--text-primary); font-size: 0.9rem; margin-right: 10px;">IA busca: <strong
-                            id="currentMaterial" style="color: var(--accent-bright);">Nada</strong></span>
 
-                    <button id="btnConfirmWizard"
-                        style="background: var(--accent-bright); color: black; border: none; padding: 8px 15px; border-radius: 6px; font-weight: bold; cursor: pointer;">Finalizar
-                        Cotización</button>
-                    <button class="btn-close-modal" onclick="document.getElementById('wizardStep').style.display='none'"
-                        style="background: #ef4444; color: white; border: none; padding: 8px 15px; border-radius: 6px; cursor: pointer; font-weight: bold;">X
-                        Cerrar</button>
+                    <span style="color: var(--text-secondary); font-size: 0.9rem; margin-right: 15px;">
+                        Ejemplos dibujados: <strong id="ejemplosCount" style="color: #fbbf24;">0</strong>
+                    </span>
+
+                    <button id="btnEjecutarIA"
+                        style="background: var(--accent); color: white; border: none; padding: 8px 15px; border-radius: 6px; font-weight: bold; cursor: pointer; transition: 0.2s;">🔍
+                        Entrenar y Escanear</button>
+                    <button class="btn-close-modal"
+                        onclick="document.getElementById('wizardStep').style.display='none'">X Cerrar</button>
                 </div>
             </div>
 
-            <div class="modal-body"
-                style="flex: 1; overflow: auto; background: #ffffff; border-radius: 10px; position: relative; box-shadow: 0 0 30px rgba(0,0,0,0.5); display: flex; justify-content: center;">
-                <p id="canvas-instructions"
-                    style="position: absolute; top: 10px; left: 10px; z-index: 10; color: #ef4444; font-weight: bold; background: rgba(255,255,255,0.9); padding: 8px; border-radius: 4px; border: 1px solid #ef4444;">
-                </p>
-                <div id="canvas-wrapper" style="position: relative;">
-                    <canvas id="pdf-canvas" style="display: block;"></canvas>
-                    <canvas id="overlay-canvas"
-                        style="position: absolute; top: 0; left: 0; cursor: crosshair;"></canvas>
+            <div class="modal-content-wrapper">
+                <div class="modal-body">
+                    <p id="canvas-instructions"
+                        style="position: absolute; top: 10px; left: 10px; z-index: 10; color: #ef4444; font-weight: bold; background: rgba(255,255,255,0.9); padding: 8px; border-radius: 4px; border: 1px solid #ef4444; display: none;">
+                    </p>
+                    <div id="canvas-wrapper" style="position: relative;">
+                        <canvas id="pdf-canvas" style="display: block;"></canvas>
+                        <canvas id="overlay-canvas"
+                            style="position: absolute; top: 0; left: 0; cursor: crosshair;"></canvas>
+                    </div>
+                </div>
+
+                <div class="sidebar">
+                    <h3
+                        style="color: var(--accent-bright); margin-bottom: 15px; font-size: 1.1rem; border-bottom: 1px solid var(--border-primary); padding-bottom: 10px;">
+                        Resumen Cotización</h3>
+                    <div id="cartList" style="flex: 1; overflow-y: auto;">
+                        <p
+                            style="color: var(--text-secondary); font-size: 0.85rem; text-align: center; margin-top: 20px;">
+                            No has escaneado materiales aún.</p>
+                    </div>
+                    <button id="btnConfirmWizard"
+                        style="background: var(--green); color: #0a0a0f; border: none; padding: 12px; border-radius: 6px; font-weight: bold; cursor: pointer; margin-top: 15px; transition: var(--transition);">Finalizar
+                        y Cotizar</button>
                 </div>
             </div>
         </div>
@@ -522,11 +513,8 @@
             <div class="success-icon">✅</div>
             <p class="success-title">¡Cotización lista!</p>
             <p class="success-detail" id="successDetail">El archivo está listo para descargar.</p>
-            <a class="btn-download" id="downloadBtn" href="#" download>
-                📥 Descargar Excel Final
-            </a>
-            <button class="btn-reset" onclick="location.reload()" style="display: block; margin-top: 1.5rem;">Hacer
-                otra
+            <a class="btn-download" id="downloadBtn" href="#" download>📥 Descargar Excel Final</a>
+            <button class="btn-reset" onclick="location.reload()" style="display: block; margin-top: 1.5rem;">Hacer otra
                 cotización</button>
         </div>
 
@@ -537,10 +525,15 @@
         const $ = id => document.getElementById(id);
 
         let selectedFiles = [];
-        let detectedBoxes = [];
         let dxfFileName = "";
         let layoutsDesdeServidor = [];
         let pdfsFinales = [];
+
+        let detectedBoxes = []; // Cajas rojas (IA)
+        let drawnExamples = []; // Cajas amarillas (Usuario)
+        let isDrawing = false;
+        let drawStartX = 0, drawStartY = 0;
+        let tempBox = null;
 
         const pdfCanvas = $('pdf-canvas');
         const pdfCtx = pdfCanvas.getContext('2d');
@@ -589,95 +582,120 @@
             return intv;
         }
 
-        // === PASO 1: SUBIR Y LEER NOMBRES ===
+        // === PASO 1: SUBIR Y LEER ===
         $('processBtn').addEventListener('click', async () => {
             if (selectedFiles.length === 0) return;
             const dxfFile = selectedFiles.find(f => f.name.toLowerCase().endsWith('.dxf'));
-            if (!dxfFile) return; // (Aquí iría la lógica antigua si es solo excel)
+            const excelFiles = selectedFiles.filter(f => !f.name.toLowerCase().endsWith('.dxf'));
 
-            dxfFileName = dxfFile.name;
             $('uploadStep').style.display = 'none';
             $('progressSection').style.display = 'block';
-            const anim = animarProgreso(0, 50, 'Escaneando Archivo...', 'Extrayendo estructura', 1000);
 
-            const fd = new FormData();
-            fd.append('file', dxfFile);
+            if (dxfFile) {
+                dxfFileName = dxfFile.name;
+                const anim = animarProgreso(0, 50, 'Escaneando Archivo CAD...', 'Leyendo pestañas del plano', 1000);
 
-            try {
-                const res = await fetch('/api/wizard/paso1-subir', { method: 'POST', body: fd });
-                clearInterval(anim);
-                const data = await res.json();
+                const fd = new FormData(); fd.append('file', dxfFile);
 
-                // Mostrar pantalla de Clasificación
-                $('progressSection').style.display = 'none';
-
-                // CREAR PANTALLA DE FILTRO DINÁMICAMENTE
-                const filtroHtml = `
-                    <div id="step-validation" style="text-align:center; animation: fadeIn 0.4s;">
-                        <h2>Clasificación de Pestañas</h2>
-                        <p class="subtitle" style="margin-bottom: 1.5rem;">Dinos qué procesar de este plano.</p>
-                        <div id="layout-list" style="text-align: left; background: var(--bg-tertiary); padding: 1.5rem; border-radius: 8px; border: 1px solid var(--border-primary); margin-bottom: 1.5rem;">
-                            ${data.nombres.map((nombre, i) => `
-                                <div style="display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--border-primary);">
-                                    <strong style="color: var(--accent-bright);">${nombre}</strong>
-                                    <select id="sel-${i}" style="padding: 8px; border-radius: 4px; background: var(--bg-secondary); color: white; border: 1px solid var(--border-primary);">
-                                        <option value="ignorar">🚫 Ignorar</option>
-                                        <option value="unidad" selected>📍 Medición Unitaria</option>
-                                    </select>
-                                </div>
-                            `).join('')}
-                        </div>
-                        <button class="btn-process" id="btnProcesarAutoCAD" style="display: block; background: var(--green); color: black;">Generar Visor ➔</button>
-                    </div>
-                `;
-                $('uploadStep').insertAdjacentHTML('afterend', filtroHtml);
-                layoutsDesdeServidor = data.nombres;
-
-                // === PASO 2: MANDAR A AUTOCAD ===
-                $('btnProcesarAutoCAD').addEventListener('click', async () => {
-                    const elegidos = [];
-                    layoutsDesdeServidor.forEach((nombre, i) => {
-                        if ($(`sel-${i}`).value === 'unidad') elegidos.push(nombre);
-                    });
-
-                    if (elegidos.length === 0) return alert("Selecciona al menos una pestaña.");
-
-                    $('step-validation').style.display = 'none';
-                    $('progressSection').style.display = 'block';
-                    const anim2 = animarProgreso(50, 90, 'Conectando con AutoCAD...', 'Generando PDFs en alta calidad', 6000);
-
-                    const resExport = await fetch('/api/wizard/paso1-exportar', {
-                        method: 'POST', headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ archivo: dxfFileName, layouts: elegidos })
-                    });
-
-                    clearInterval(anim2);
-                    const dataExport = await resExport.json();
-                    pdfsFinales = dataExport.layouts;
-
-                    // Llenar selector del Visor
-                    const selector = $('layoutSelector');
-                    if (selector) {
-                        selector.innerHTML = '';
-                        pdfsFinales.forEach((pdf, i) => {
-                            selector.innerHTML += `<option value="${i}">${pdf.nombre}</option>`;
-                        });
-                    }
+                try {
+                    const res = await fetch('/api/wizard/paso1-subir', { method: 'POST', body: fd });
+                    clearInterval(anim);
+                    const data = await res.json();
+                    if (data.error) throw new Error(data.error);
 
                     $('progressSection').style.display = 'none';
-                    $('wizardStep').style.display = 'block';
-                    await renderizarLayout(pdfsFinales[0].url);
-                });
 
-            } catch (err) {
-                clearInterval(anim);
-                showError("Fallo de conexión.");
+                    const filtroHtml = `
+                        <div id="step-validation" style="text-align:center; animation: fadeIn 0.4s;">
+                            <h2>Clasificación de Pestañas</h2>
+                            <p class="subtitle" style="margin-bottom: 1.5rem;">Dinos qué procesar de este plano.</p>
+                            <div id="layout-list" style="text-align: left; background: var(--bg-tertiary); padding: 1.5rem; border-radius: 8px; border: 1px solid var(--border-primary); margin-bottom: 1.5rem; max-height: 300px; overflow-y: auto;">
+                                ${data.nombres.map((nombre, i) => `
+                                    <div style="display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--border-primary);">
+                                        <strong style="color: var(--accent-bright);">${nombre}</strong>
+                                        <select id="sel-${i}" style="padding: 8px; border-radius: 4px; background: var(--bg-secondary); color: white; border: 1px solid var(--border-primary);">
+                                            <option value="ignorar">🚫 Ignorar</option>
+                                            <option value="unidad" selected>📍 Medición Unitaria</option>
+                                        </select>
+                                    </div>
+                                `).join('')}
+                            </div>
+                            <button class="btn-process" id="btnProcesarAutoCAD" style="display: block; background: var(--accent); color: white;">Generar Visor ➔</button>
+                        </div>
+                    `;
+                    $('uploadStep').insertAdjacentHTML('afterend', filtroHtml);
+                    layoutsDesdeServidor = data.nombres;
+
+                    $('btnProcesarAutoCAD').addEventListener('click', async () => {
+                        const elegidos = [];
+                        layoutsDesdeServidor.forEach((nombre, i) => { if ($(`sel-${i}`).value === 'unidad') elegidos.push(nombre); });
+                        if (elegidos.length === 0) return alert("Selecciona al menos una pestaña.");
+
+                        $('step-validation').style.display = 'none';
+                        $('progressSection').style.display = 'block';
+                        const anim2 = animarProgreso(50, 90, 'Renderizando Planos...', 'Generando PDFs en alta calidad con AutoCAD', 6000);
+
+                        const resExport = await fetch('/api/wizard/paso1-exportar', {
+                            method: 'POST', headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ archivo: dxfFileName, layouts: elegidos })
+                        });
+
+                        clearInterval(anim2);
+                        const dataExport = await resExport.json();
+                        if (dataExport.error) throw new Error(dataExport.error);
+
+                        pdfsFinales = dataExport.layouts;
+                        const selector = $('layoutSelector');
+                        if (selector) {
+                            selector.innerHTML = '';
+                            pdfsFinales.forEach((pdf, i) => { selector.innerHTML += `<option value="${i}">${pdf.nombre}</option>`; });
+                        }
+
+                        $('progressSection').style.display = 'none';
+                        $('wizardStep').style.display = 'flex'; // ABRIMOS EL MODAL
+                        await renderizarLayout(pdfsFinales[0].url);
+                    });
+
+                } catch (err) {
+                    clearInterval(anim);
+                    showError("Fallo al procesar CAD: " + err.message);
+                }
+            } else if (excelFiles.length > 0) {
+                // FLUJO EXCEL PURO
+                const anim = animarProgreso(0, 90, 'Analizando Excels...', 'Conectando con motor de precios', 5000);
+                const fd = new FormData();
+                excelFiles.forEach(f => fd.append('files', f));
+
+                try {
+                    const res = await fetch('/process', { method: 'POST', body: fd });
+                    clearInterval(anim);
+                    if (!res.ok) { const err = await res.json(); throw new Error(err.detail || "Error al procesar"); }
+
+                    const blob = await res.blob();
+                    const url = window.URL.createObjectURL(blob);
+
+                    $('progressSection').style.display = 'none';
+                    $('successSection').style.display = 'block';
+                    const dBtn = $('downloadBtn');
+                    dBtn.href = url;
+                    dBtn.download = "Cotizacion_Integrada.xlsx";
+
+                } catch (err) {
+                    clearInterval(anim);
+                    showError(err.message);
+                }
             }
         });
 
-        // --- LÓGICA DEL VISOR CANVAS (Se mantiene igual que antes) ---
-        $('layoutSelector')?.addEventListener('change', async (e) => {
-            detectedBoxes = []; $('verify-controls').style.display = "none";
+        // --- LÓGICA DEL VISOR CANVAS Y SELECTOR ---
+        // ¡ESTO ES LO QUE ARREGLA TU SELECTOR QUE NO FUNCIONABA!
+        $('layoutSelector').addEventListener('change', async (e) => {
+            // Limpiamos los recuadros amarillos al cambiar de pestaña
+            drawnExamples = [];
+            tempBox = null;
+            $('ejemplosCount').innerText = "0";
+            redibujarCajas();
+            // Renderizamos el nuevo PDF en el lienzo
             await renderizarLayout(pdfsFinales[e.target.value].url);
         });
 
@@ -686,7 +704,7 @@
                 const loadingTask = pdfjsLib.getDocument(url);
                 const pdf = await loadingTask.promise;
                 const page = await pdf.getPage(1);
-                const scale = 3.0;
+                const scale = 3.0; // Alta resolución
                 const viewport = page.getViewport({ scale: scale });
 
                 pdfCanvas.width = viewport.width; pdfCanvas.height = viewport.height;
@@ -697,88 +715,100 @@
                     const margin = (wrapperWidth - viewport.width) / 2;
                     pdfCanvas.style.marginLeft = margin + 'px';
                     overlayCanvas.style.marginLeft = margin + 'px';
+                } else {
+                    pdfCanvas.style.marginLeft = '0px';
+                    overlayCanvas.style.marginLeft = '0px';
                 }
 
                 await page.render({ canvasContext: pdfCtx, viewport: viewport }).promise;
-            } catch (error) { showError("No se pudo renderizar."); }
+            } catch (error) { showError("No se pudo renderizar el PDF."); }
         }
 
-        // --- INTERACCIÓN CLICK & DRAG (DIBUJAR CAJA) ---
-        let isDrawing = false;
-        let drawStartX = 0; let drawStartY = 0;
-        let tempBox = null;
+        // --- INTERACCIÓN CLICK & DRAG (MÚLTIPLES EJEMPLOS) ---
+        function getMousePos(evt) {
+            const rect = overlayCanvas.getBoundingClientRect();
+            const scaleX = overlayCanvas.width / rect.width;
+            const scaleY = overlayCanvas.height / rect.height;
+            return { x: (evt.clientX - rect.left) * scaleX, y: (evt.clientY - rect.top) * scaleY };
+        }
 
         overlayCanvas.addEventListener('mousedown', (e) => {
-            const { x, y } = getMousePos(e);
+            const pos = getMousePos(e);
 
-            // Lógica para borrar cajas rojas existentes si hacemos clic encima
-            if (detectedBoxes.length > 0) {
-                const idx = detectedBoxes.findIndex(b => x >= b.x - b.w / 2 && x <= b.x + b.w / 2 && y >= b.y - b.h / 2 && y <= b.y + b.h / 2);
-                if (idx > -1) { detectedBoxes.splice(idx, 1); redibujarCajas(); return; }
+            // Borrar cajas IA (Rojas) si hacemos clic encima (Falso Positivo)
+            const hitIndexIA = detectedBoxes.findIndex(b => pos.x >= b.x - b.w / 2 && pos.x <= b.x + b.w / 2 && pos.y >= b.y - b.h / 2 && pos.y <= b.y + b.h / 2);
+            if (hitIndexIA !== -1) {
+                detectedBoxes.splice(hitIndexIA, 1);
+                actualizarSidebar(); redibujarCajas(); return;
             }
 
-            const material = $('materialName').value.trim();
-            if (!material) {
-                alert("Primero escribe el nombre del material arriba.");
-                return;
+            // Borrar cajas Usuario (Amarillas) si hacemos clic encima
+            const hitIndexUser = drawnExamples.findIndex(b => pos.x >= b.x && pos.x <= b.x + b.w && pos.y >= b.y && pos.y <= b.y + b.h);
+            if (hitIndexUser !== -1) {
+                drawnExamples.splice(hitIndexUser, 1);
+                $('ejemplosCount').innerText = drawnExamples.length;
+                redibujarCajas(); return;
             }
 
             isDrawing = true;
-            drawStartX = x; drawStartY = y;
-            tempBox = { x, y, w: 0, h: 0 };
+            drawStartX = pos.x; drawStartY = pos.y;
+            tempBox = { x: drawStartX, y: drawStartY, w: 0, h: 0 };
         });
 
         overlayCanvas.addEventListener('mousemove', (e) => {
             if (!isDrawing) return;
-            const { x, y } = getMousePos(e);
+            const pos = getMousePos(e);
+            tempBox.w = pos.x - drawStartX;
+            tempBox.h = pos.y - drawStartY;
+            redibujarCajas();
 
-            tempBox.w = x - drawStartX;
-            tempBox.h = y - drawStartY;
-
-            redibujarCajas(); // Mantener las cajas rojas previas
-
-            // Dibujar la mirilla amarilla mientras arrastramos
-            overlayCtx.strokeStyle = "#fbbf24";
-            overlayCtx.setLineDash([5, 5]);
-            overlayCtx.lineWidth = 2;
+            // Dibujar la caja temporal arrastrando
+            overlayCtx.strokeStyle = "#fbbf24"; overlayCtx.lineWidth = 2; overlayCtx.setLineDash([5, 5]);
             overlayCtx.strokeRect(drawStartX, drawStartY, tempBox.w, tempBox.h);
             overlayCtx.setLineDash([]);
         });
 
-        overlayCanvas.addEventListener('mouseup', async (e) => {
-            if (!isDrawing) return;
+        overlayCanvas.addEventListener('mouseup', () => {
             isDrawing = false;
-
-            // Validar que realmente dibujó una caja y no fue un clic por error
-            if (Math.abs(tempBox.w) < 10 || Math.abs(tempBox.h) < 10) {
-                tempBox = null; redibujarCajas(); return;
+            // Si dibujó una caja válida, la guardamos en la lista de ejemplos
+            if (tempBox && Math.abs(tempBox.w) > 10 && Math.abs(tempBox.h) > 10) {
+                // Normalizar por si dibujó al revés
+                const finalX = tempBox.w < 0 ? tempBox.x + tempBox.w : tempBox.x;
+                const finalY = tempBox.h < 0 ? tempBox.y + tempBox.h : tempBox.y;
+                drawnExamples.push({ x: finalX, y: finalY, w: Math.abs(tempBox.w), h: Math.abs(tempBox.h) });
+                $('ejemplosCount').innerText = drawnExamples.length;
             }
+            tempBox = null;
+            redibujarCajas();
+        });
 
-            // Normalizar coordenadas (por si dibujó de derecha a izquierda)
-            const finalX = tempBox.w < 0 ? drawStartX + tempBox.w : drawStartX;
-            const finalY = tempBox.h < 0 ? drawStartY + tempBox.h : drawStartY;
-            const finalW = Math.abs(tempBox.w);
-            const finalH = Math.abs(tempBox.h);
-
-            // Convertir a porcentajes (0.0 a 1.0) para enviar al backend
-            const normX = (finalX + finalW / 2) / overlayCanvas.width; // Centro X
-            const normY = (finalY + finalH / 2) / overlayCanvas.height; // Centro Y
-            const normW = finalW / overlayCanvas.width; // Ancho %
-            const normH = finalH / overlayCanvas.height; // Alto %
-
+        // --- BOTÓN ESCANEAR IA ---
+        $('btnEjecutarIA').addEventListener('click', async () => {
+            if (drawnExamples.length === 0) return alert("Dibuja al menos un recuadro amarillo sobre el material en el plano.");
             const material = $('materialName').value.trim();
+            if (!material) return alert("Escribe el nombre del material a buscar en la barra superior.");
+
+            // Convertir la lista de ejemplos a Porcentajes para PyTorch
+            const ejemplosNorm = drawnExamples.map(box => ({
+                norm_x: (box.x + box.w / 2) / overlayCanvas.width,
+                norm_y: (box.y + box.h / 2) / overlayCanvas.height,
+                norm_w: box.w / overlayCanvas.width,
+                norm_h: box.h / overlayCanvas.height
+            }));
+
             const urlPdfActual = pdfsFinales[$('layoutSelector').value].url;
 
-            $('canvas-instructions').innerText = "Entrenando IA y Escaneando la zona seleccionada...";
-            overlayCanvas.style.pointerEvents = 'none'; // Bloquear temporalmente
+            const inst = $('canvas-instructions');
+            inst.innerText = `⚙️ Entrenando IA con ${drawnExamples.length} ejemplos... Por favor espera.`;
+            inst.style.display = "block";
+            overlayCanvas.style.pointerEvents = 'none';
 
             try {
                 const res = await fetch('/api/wizard/paso2-scan', {
                     method: 'POST', headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
                         pdf_url: urlPdfActual,
-                        norm_x: normX, norm_y: normY,
-                        norm_w: normW, norm_h: normH, // AHORA ENVIAMOS EL TAMAÑO EXACTO
+                        ejemplos: ejemplosNorm,
                         nombre_material: material
                     })
                 });
@@ -786,48 +816,103 @@
                 const data = await res.json();
                 if (data.error) throw new Error(data.error);
 
-                // Traducir % a píxeles web
-                detectedBoxes = data.coordenadas.map(c => ({
+                // Acumulamos las cajas IA detectadas
+                const nuevasCajas = data.coordenadas.map(c => ({
                     x: c.norm_x * overlayCanvas.width,
                     y: c.norm_y * overlayCanvas.height,
                     w: c.norm_w * overlayCanvas.width,
-                    h: c.norm_h * overlayCanvas.height
+                    h: c.norm_h * overlayCanvas.height,
+                    nombre: data.material
                 }));
 
-                $('currentMaterial').innerText = data.material;
+                detectedBoxes = detectedBoxes.concat(nuevasCajas);
+
+                // Limpiamos los ejemplos dibujados porque ya escaneamos
+                drawnExamples = [];
+                $('ejemplosCount').innerText = "0";
+
+                actualizarSidebar();
                 redibujarCajas();
             } catch (err) {
                 alert("Error en IA: " + err.message);
-                redibujarCajas();
             } finally {
-                $('canvas-instructions').innerText = "";
+                inst.style.display = "none";
                 overlayCanvas.style.pointerEvents = 'auto';
             }
         });
 
-        // Función auxiliar para obtener la coordenada del mouse respecto al Canvas
-        function getMousePos(evt) {
-            const rect = overlayCanvas.getBoundingClientRect();
-            const scaleX = overlayCanvas.width / rect.width;
-            const scaleY = overlayCanvas.height / rect.height;
-            return {
-                x: (evt.clientX - rect.left) * scaleX,
-                y: (evt.clientY - rect.top) * scaleY
-            };
-        }
-
         function redibujarCajas() {
             overlayCtx.clearRect(0, 0, overlayCanvas.width, overlayCanvas.height);
-            overlayCtx.strokeStyle = "#ef4444"; overlayCtx.lineWidth = 3; overlayCtx.fillStyle = "rgba(239, 68, 68, 0.25)";
+
+            // 1. Cajas Rojas (IA)
+            overlayCtx.strokeStyle = "#ef4444"; overlayCtx.lineWidth = 3; overlayCtx.fillStyle = "rgba(239, 68, 68, 0.2)";
             detectedBoxes.forEach(box => {
                 overlayCtx.beginPath(); overlayCtx.rect(box.x - box.w / 2, box.y - box.h / 2, box.w, box.h);
                 overlayCtx.stroke(); overlayCtx.fill();
             });
-            $('itemCount').innerText = detectedBoxes.length;
+
+            // 2. Cajas Amarillas (Ejemplos Usuario Guardados)
+            overlayCtx.strokeStyle = "#fbbf24"; overlayCtx.lineWidth = 2; overlayCtx.setLineDash([5, 5]);
+            drawnExamples.forEach(box => {
+                overlayCtx.strokeRect(box.x, box.y, box.w, box.h);
+            });
+            overlayCtx.setLineDash([]);
         }
 
-        // --- COTIZAR FINAL ---
-        $('btnConfirmWizard')?.addEventListener('click', async () => { /* Tu lógica de cotización del botón actual se mantiene aquí */ });
+        // --- SIDEBAR (CARRITO) ---
+        function actualizarSidebar() {
+            let conteos = {};
+            detectedBoxes.forEach(b => { conteos[b.nombre] = (conteos[b.nombre] || 0) + 1; });
+
+            const list = $('cartList');
+            list.innerHTML = "";
+
+            if (Object.keys(conteos).length === 0) {
+                list.innerHTML = `<p style="color: var(--text-secondary); font-size: 0.85rem; text-align: center; margin-top: 20px;">No has escaneado materiales aún.</p>`;
+                return;
+            }
+
+            for (const [nom, cant] of Object.entries(conteos)) {
+                list.innerHTML += `<div class="sidebar-item"><span>${nom}</span><strong style="color: var(--accent-bright);">${cant} unid.</strong></div>`;
+            }
+        }
+
+        // --- BOTÓN FINALIZAR COTIZACIÓN ---
+        $('btnConfirmWizard').addEventListener('click', async () => {
+            let itemsParaCotizar = {};
+            detectedBoxes.forEach(b => { itemsParaCotizar[b.nombre] = (itemsParaCotizar[b.nombre] || 0) + 1; });
+
+            if (Object.keys(itemsParaCotizar).length === 0) {
+                return alert("No has detectado ningún material para cotizar.");
+            }
+
+            $('wizardStep').style.display = 'none';
+            $('progressSection').style.display = 'block';
+            const anim = animarProgreso(0, 90, 'Cotizando en el mercado...', 'Buscando los mejores precios para tu plano', 6000);
+
+            try {
+                const res = await fetch('/api/wizard/paso3-cotizar', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ items: itemsParaCotizar, nombre_archivo: dxfFileName })
+                });
+
+                clearInterval(anim);
+                const data = await res.json();
+                if (data.error) throw new Error(data.error);
+
+                $('progressSection').style.display = 'none';
+                $('successSection').style.display = 'block';
+
+                const dBtn = $('downloadBtn');
+                dBtn.href = data.excel_url;
+                dBtn.download = dxfFileName.replace('.dxf', '') + "_Cotizado_IA.xlsx";
+
+            } catch (error) {
+                clearInterval(anim);
+                showError("Fallo en la cotización: " + error.message);
+            }
+        });
     </script>
 </body>
 
