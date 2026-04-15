@@ -17,6 +17,8 @@ from pricing.scraper import PriceEngine
 from pricing import cache
 from processing.dxf_processor import obtener_nombres_layouts, exportar_layouts_seleccionados
 from processing.ai_scanner import escanear_pdf_con_ia
+from processing.motor_bridge import escanear_dxf_con_motor
+from processing.ia_motor import escaneo_inteligente
 
 # --- Configuración ---
 app = FastAPI(
@@ -286,21 +288,28 @@ class ScanRequest(BaseModel):
     nombre_material: str
 
 @app.post("/api/wizard/paso2-scan")
-async def wizard_scan(data: ScanRequest):
-    import random
-    detecciones = [{"id": 0, "x": data.x, "y": data.y, "w": 30, "h": 30}]
-    for i in range(1, 5):
-        detecciones.append({
-            "id": i,
-            "x": data.x + random.randint(-150, 150),
-            "y": data.y + random.randint(-150, 150),
-            "w": 30, "h": 30
-        })
-    return {
-        "material": data.nombre_material,
-        "total_encontrado": len(detecciones),
-        "coordenadas": detecciones
-    }
+async def wizard_scan(data: dict):
+    pdf_url = data.get("pdf_url") 
+    norm_x = data.get("norm_x")
+    norm_y = data.get("norm_y")
+    norm_w = data.get("norm_w") # NUEVO
+    norm_h = data.get("norm_h") # NUEVO
+    material = data.get("nombre_material")
+    
+    if not pdf_url or norm_x is None:
+        return {"error": "Faltan datos para el escaneo."}
+    
+    nombre_archivo_pdf = pdf_url.split("/")[-1]
+    ruta_pdf_local = OUTPUT_DIR / nombre_archivo_pdf
+    
+    if not ruta_pdf_local.exists():
+        return {"error": "PDF no encontrado."}
+
+    try:
+        coordenadas = escaneo_inteligente(str(ruta_pdf_local), norm_x, norm_y, norm_w, norm_h, material)
+        return {"mensaje": "Ok", "material": material, "coordenadas": coordenadas}
+    except Exception as e:
+        return {"error": str(e)}
 
 class CotizarRequest(BaseModel):
     items: dict 
