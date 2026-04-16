@@ -1,17 +1,26 @@
 """
 scraper.py
-Motor de Precios — Scraping de Sodimac.cl, Easy.cl y Construmart.cl
-con Playwright headless, fuzzy matching (RapidFuzz) y caché SQLite.
+Motor de Precios — Scraping de Sodimac.cl (Homecenter) y Easy.cl
+con Playwright (sync en thread), fuzzy matching (RapidFuzz) y caché SQLite.
+
+Usa sync_api de Playwright en un hilo aparte para evitar problemas con
+el ProactorEventLoop de Windows dentro de uvicorn/FastAPI.
 """
 
 import asyncio
 import logging
 import random
 import re
-from dataclasses import dataclass, field, asdict
+import time
+import urllib.request
+import urllib.parse
+import json
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass, asdict
 from typing import Optional
 
-from playwright.async_api import async_playwright, Browser, Page, TimeoutError as PwTimeout
+from playwright.sync_api import sync_playwright, Browser, Page
+from playwright.sync_api import TimeoutError as PwTimeout
 from rapidfuzz import fuzz, process as rfprocess
 
 from pricing import cache
@@ -20,7 +29,7 @@ from pricing import cache
 # Logging
 # ---------------------------------------------------------------------------
 logger = logging.getLogger("pricing")
-logger.setLevel(logging.INFO)
+logger.setLevel(logging.DEBUG)
 if not logger.handlers:
     _h = logging.StreamHandler()
     _h.setFormatter(logging.Formatter("[%(levelname)s] %(name)s: %(message)s"))
@@ -30,18 +39,23 @@ if not logger.handlers:
 # ---------------------------------------------------------------------------
 # Configuración
 # ---------------------------------------------------------------------------
-SIMILARITY_THRESHOLD = 80          # Porcentaje mínimo de similitud RapidFuzz
-MAX_RETRIES = 3                    # Reintentos por sitio
+SIMILARITY_THRESHOLD = 85          # Porcentaje mínimo de similitud RapidFuzz
+MAX_RETRIES = 2                    # Reintentos por sitio
 BASE_DELAY = 1.5                   # Delay base entre requests (segundos)
-PAGE_TIMEOUT = 30_000              # Timeout de navegación (ms)
+PAGE_TIMEOUT = 35_000              # Timeout de navegación (ms)
 DEFAULT_REGION = "Santiago"
 
 USER_AGENTS = [
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36",
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
-    "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_5) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36",
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:126.0) Gecko/20100101 Firefox/126.0",
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+    "(KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36",
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+    "(KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_5) AppleWebKit/537.36 "
+    "(KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36",
 ]
+
+# Thread pool for running sync Playwright off the async event loop
+_executor = ThreadPoolExecutor(max_workers=2)
 
 
 # ---------------------------------------------------------------------------
@@ -65,7 +79,7 @@ class PriceMatch:
     fuente: str = ""
     desde_cache: bool = False
     region: str = DEFAULT_REGION
-    confianza: str = "alta"   # alta (≥80%), media (≥60%), baja (<60%)
+    confianza: str = "alta"   # alta (≥threshold), media (≥40%), baja (<40%)
     error: Optional[str] = None
 
     def to_dict(self) -> dict:
@@ -73,343 +87,255 @@ class PriceMatch:
 
 
 # ---------------------------------------------------------------------------
-# Scrapers individuales por sitio
+# Utilidades de búsqueda
 # ---------------------------------------------------------------------------
 
-async def _random_delay(base: float = BASE_DELAY):
-    """Delay aleatorio para simular comportamiento humano."""
-    await asyncio.sleep(base + random.uniform(0.3, 1.5))
+def _simplify_query(raw_name: str) -> str:
+    """
+    Simplifica un nombre largo de item para hacer una búsqueda más efectiva.
+    Ej: 'Fuente de poder 12V 120W exterior. IP67 Voltaje de entrada: 220V,'
+    ->  'Fuente de poder 12V 120W exterior'
+    """
+    # Limpiar caracteres especiales al final
+    text = raw_name.strip().rstrip(".,;:")
+
+    # Cortar en el primer punto, coma, o paréntesis que indique detalle extra
+    for sep in [". ", ", ", " - ", " / ", "(", ";"]:
+        idx = text.find(sep)
+        if idx > 10:  # Solo si queda algo significativo
+            text = text[:idx].strip()
+            break
+
+    # Limitar a ~6 palabras significativas para la búsqueda
+    words = text.split()
+    if len(words) > 6:
+        text = " ".join(words[:6])
+
+    return text.strip()
 
 
-async def _scrape_sodimac(page: Page, query: str) -> list[ProductResult]:
-    """Scraper para Sodimac.cl — busca productos y extrae nombre, precio y link."""
+def _random_sleep(base: float = BASE_DELAY):
+    """Delay aleatorio para simular comportamiento humano (sync)."""
+    time.sleep(base + random.uniform(0.3, 1.2))
+
+
+# ---------------------------------------------------------------------------
+# Scrapers individuales por sitio (SYNC — corren en un thread)
+# ---------------------------------------------------------------------------
+
+def _scrape_sodimac_sync(page: Page, query: str) -> list[ProductResult]:
+    """
+    Scraper para Sodimac.cl (Homecenter).
+    Se ha migrado a una especie de 'API' interna, extrayendo el __NEXT_DATA__ 
+    de la página hidratada. Es mucho más rápido y resistente a cambios 
+    visuales que usar selectores del DOM.
+    """
     results: list[ProductResult] = []
-    search_url = f"https://www.sodimac.cl/sodimac-cl/search/?Ntt={query.replace(' ', '+')}"
+    search_query = _simplify_query(query)
+    
+    # Construcción de la URL segura
+    safe_query = urllib.parse.quote(search_query)
+    search_url = f"https://www.sodimac.cl/sodimac-cl/search/?Ntt={safe_query}"
 
     try:
-        await page.goto(search_url, wait_until="domcontentloaded", timeout=PAGE_TIMEOUT)
-        await _random_delay(1.0)
+        logger.info(
+            f"Sodimac (API): Buscando '{search_query}' "
+            f"(original: '{query[:60]}')"
+        )
+        # Hacemos el request directamente sin usar Playwright
+        req = urllib.request.Request(
+            search_url,
+            headers={"User-Agent": random.choice(USER_AGENTS)}
+        )
+        html = urllib.request.urlopen(req, timeout=15).read().decode('utf-8')
 
-        # Esperar a que aparezcan resultados de búsqueda
-        # Intentamos multiples selectores ya que Sodimac cambia su DOM frecuentemente
-        product_selectors = [
-            "[data-testid='product-card']",
-            ".product-wrapper",
-            ".jsx-product-card",
-            "article[class*='product']",
-            "div[class*='ProductCard']",
-            "div[class*='product-card']",
-            ".search-results-item",
-        ]
+        # Buscar el JSON con los datos de hidratación
+        tags = re.findall(r'<script id="__NEXT_DATA__".*?>(.*?)</script>', html, re.DOTALL)
+        if not tags:
+            logger.warning(f"Sodimac (API): No se encontró __NEXT_DATA__ para '{search_query}'")
+            return results
 
-        product_container = None
-        for sel in product_selectors:
-            try:
-                await page.wait_for_selector(sel, timeout=8000)
-                product_container = sel
+        data = json.loads(tags[0])
+        searchProps = data.get('props', {}).get('pageProps', {}).get('searchProps', {})
+        res_list = searchProps.get('searchData', {}).get('results', [])
+
+        for item in res_list:
+            nombre = item.get("displayName", "")
+            url_part = item.get("url")
+            if not url_part:
+                prod_id = item.get("productId", "")
+                url_part = f"/sodimac-cl/product/{prod_id}" if prod_id else ""
+                
+            link = url_part if url_part.startswith("http") else f"https://www.sodimac.cl{url_part}"
+            
+            prices = item.get("prices", [])
+            precio = 0.0
+            
+            # Buscamos el precio 'normalPrice', 'internetPrice'
+            for p in prices:
+                t = p.get("type")
+                if t in ("normalPrice", "internetPrice", "eventPrice"):
+                    try:
+                        p_val = str(p.get("price", "0")).replace(".", "").replace(",", "")
+                        precio = float(p_val)
+                        if t == "internetPrice" or t == "eventPrice":
+                            break  # Priorizar el precio web
+                    except ValueError:
+                        pass
+            
+            # Fallback
+            if not precio and prices:
+                try:
+                    p_val = str(prices[0].get("price", "0")).replace(".", "").replace(",", "")
+                    precio = float(p_val)
+                except ValueError:
+                    pass
+
+            if nombre and precio > 0:
+                results.append(ProductResult(
+                    nombre=nombre.strip(),
+                    precio=precio,
+                    link=link,
+                    fuente="sodimac.cl"
+                ))
+
+            if len(results) >= 15:
                 break
-            except PwTimeout:
-                continue
 
-        if not product_container:
-            # Fallback: intentar extraer de la API XHR interceptada
-            logger.warning("Sodimac: No se encontraron tarjetas de producto con selectores conocidos. Intentando XHR fallback.")
-            return await _scrape_sodimac_xhr(page, query)
+        logger.info(
+            f"Sodimac (API): {len(results)} productos extraidos para '{search_query}'"
+        )
 
-        cards = await page.query_selector_all(product_container)
-        for card in cards[:10]:  # Limitar a 10 resultados
-            try:
-                # Intentar múltiples selectores para nombre
-                nombre = ""
-                for name_sel in ["a[class*='product-title']", "h2", "h3", "[class*='title']", "[class*='name']", "a"]:
-                    el = await card.query_selector(name_sel)
-                    if el:
-                        nombre = (await el.inner_text()).strip()
-                        if len(nombre) > 5:
-                            break
-
-                # Intentar múltiples selectores para precio
-                precio_text = ""
-                for price_sel in [
-                    "[class*='price-0']", "[class*='price']",
-                    "[data-testid*='price']", "[class*='Price']",
-                    "span[class*='price']", "div[class*='price']",
-                ]:
-                    el = await card.query_selector(price_sel)
-                    if el:
-                        precio_text = (await el.inner_text()).strip()
-                        if precio_text and any(c.isdigit() for c in precio_text):
-                            break
-
-                # Extraer link
-                link = ""
-                link_el = await card.query_selector("a[href*='/product/']")
-                if not link_el:
-                    link_el = await card.query_selector("a[href]")
-                if link_el:
-                    href = await link_el.get_attribute("href")
-                    if href:
-                        link = href if href.startswith("http") else f"https://www.sodimac.cl{href}"
-
-                # Parsear precio
-                precio = _parse_price(precio_text)
-
-                if nombre and precio > 0:
-                    results.append(ProductResult(
-                        nombre=nombre,
-                        precio=precio,
-                        link=link,
-                        fuente="sodimac.cl",
-                    ))
-            except Exception as e:
-                logger.debug(f"Sodimac: Error procesando tarjeta: {e}")
-                continue
-
-    except PwTimeout:
-        logger.warning(f"Sodimac: Timeout navegando a búsqueda de '{query}'")
     except Exception as e:
-        logger.error(f"Sodimac: Error general scraping '{query}': {e}")
+        logger.error(f"Sodimac (API): Error scraping '{search_query}': {e}")
 
     return results
 
 
-async def _scrape_sodimac_xhr(page: Page, query: str) -> list[ProductResult]:
-    """Fallback: interceptar la API interna de Sodimac para extraer datos."""
+def _scrape_easy_sync(page: Page, query: str) -> list[ProductResult]:
+    """
+    Scraper para Easy.cl.
+    Easy usa styled-components (clases dinámicas) así que extraemos
+    productos via JavaScript buscando links que terminan en /p.
+    """
     results: list[ProductResult] = []
-    try:
-        # Sodimac usa una API REST interna para cargar productos
-        api_url = f"https://www.sodimac.cl/s/search/v1/sod/cl/search?q={query.replace(' ', '+')}&page=1&sort=recommended"
+    search_query = _simplify_query(query)
+    search_url = (
+        f"https://www.easy.cl/search/{search_query.replace(' ', '%20')}"
+    )
 
-        response = await page.evaluate("""async (url) => {
-            try {
-                const r = await fetch(url, {
-                    headers: { 'Accept': 'application/json' }
-                });
-                return await r.text();
-            } catch(e) {
-                return null;
+    try:
+        logger.info(
+            f"Easy: Buscando '{search_query}' (original: '{query[:60]}')"
+        )
+        page.goto(search_url, wait_until="domcontentloaded", timeout=PAGE_TIMEOUT)
+        _random_sleep(3.0)  # Easy tarda un poco más
+
+        # Esperar a que algún link de producto aparezca
+        try:
+            page.wait_for_selector("a[href$='/p']", timeout=12_000)
+        except PwTimeout:
+            logger.warning(
+                "Easy: No se encontraron links de producto (href ending /p)"
+            )
+            return results
+
+        # Extraer productos con JavaScript
+        raw = page.evaluate(r"""() => {
+            const products = [];
+            const allLinks = document.querySelectorAll("a[href$='/p']");
+
+            for (const link of allLinks) {
+                const href = link.getAttribute('href') || '';
+                
+                if (href.length < 10 || href.includes('login') || href.includes('cart'))
+                    continue;
+
+                const spans = link.querySelectorAll('span');
+                let nombre = '';
+                for (const sp of spans) {
+                    const text = sp.textContent.trim();
+                    if (text.length > nombre.length && text.length > 5) {
+                        nombre = text;
+                    }
+                }
+                if (!nombre || nombre.length < 5) {
+                    nombre = link.textContent.trim();
+                }
+
+                let precio = '';
+                const linkText = link.innerText || '';
+                const priceMatch = linkText.match(/\$\s*([\d.,]+)/);
+                if (priceMatch) {
+                    precio = priceMatch[0];
+                }
+
+                if (nombre && nombre.length > 5 && precio) {
+                    products.push({
+                        nombre: nombre,
+                        precio: precio,
+                        href: href
+                    });
+                }
+
+                if (products.length >= 10) break;
             }
-        }""", api_url)
+            return products;
+        }""")
 
-        if response:
-            import json
-            data = json.loads(response)
-            products = data.get("results", data.get("products", []))
-            for p in products[:10]:
-                nombre = p.get("title", p.get("name", p.get("productName", "")))
-                precio = p.get("price", p.get("prices", {}).get("formattedPrice", 0))
-                if isinstance(precio, str):
-                    precio = _parse_price(precio)
-                url = p.get("url", p.get("link", ""))
-                if url and not url.startswith("http"):
-                    url = f"https://www.sodimac.cl{url}"
+        for item in raw:
+            precio = _parse_price(item.get("precio", ""))
+            href = item.get("href", "")
+            link = (
+                href
+                if href.startswith("http")
+                else f"https://www.easy.cl{href}"
+            )
 
-                if nombre and precio > 0:
-                    results.append(ProductResult(
-                        nombre=nombre, precio=precio, link=url, fuente="sodimac.cl"
-                    ))
+            if item["nombre"] and precio > 0:
+                results.append(ProductResult(
+                    nombre=item["nombre"],
+                    precio=precio,
+                    link=link,
+                    fuente="easy.cl",
+                ))
 
-    except Exception as e:
-        logger.debug(f"Sodimac XHR fallback error: {e}")
-
-    return results
-
-
-async def _scrape_easy(page: Page, query: str) -> list[ProductResult]:
-    """Scraper para Easy.cl — busca productos y extrae nombre, precio y link."""
-    results: list[ProductResult] = []
-    search_url = f"https://www.easy.cl/search?q={query.replace(' ', '+')}"
-
-    try:
-        await page.goto(search_url, wait_until="domcontentloaded", timeout=PAGE_TIMEOUT)
-        await _random_delay(1.0)
-
-        product_selectors = [
-            "[data-testid='product-card']",
-            "article[class*='product']",
-            "div[class*='ProductCard']",
-            "div[class*='product-card']",
-            ".product-item",
-            ".vtex-search-result-3-x-galleryItem",
-        ]
-
-        product_container = None
-        for sel in product_selectors:
-            try:
-                await page.wait_for_selector(sel, timeout=8000)
-                product_container = sel
-                break
-            except PwTimeout:
-                continue
-
-        if not product_container:
-            logger.warning(f"Easy: No se encontraron tarjetas de producto para '{query}'")
-            return results
-
-        cards = await page.query_selector_all(product_container)
-        for card in cards[:10]:
-            try:
-                nombre = ""
-                for name_sel in ["[class*='productName']", "[class*='product-name']", "h2", "h3", "[class*='title']", "a"]:
-                    el = await card.query_selector(name_sel)
-                    if el:
-                        nombre = (await el.inner_text()).strip()
-                        if len(nombre) > 5:
-                            break
-
-                precio_text = ""
-                for price_sel in [
-                    "[class*='sellingPrice']", "[class*='price']",
-                    "[class*='Price']", "span[class*='price']",
-                ]:
-                    el = await card.query_selector(price_sel)
-                    if el:
-                        precio_text = (await el.inner_text()).strip()
-                        if precio_text and any(c.isdigit() for c in precio_text):
-                            break
-
-                link = ""
-                link_el = await card.query_selector("a[href*='/product/']")
-                if not link_el:
-                    link_el = await card.query_selector("a[href]")
-                if link_el:
-                    href = await link_el.get_attribute("href")
-                    if href:
-                        link = href if href.startswith("http") else f"https://www.easy.cl{href}"
-
-                precio = _parse_price(precio_text)
-
-                if nombre and precio > 0:
-                    results.append(ProductResult(
-                        nombre=nombre, precio=precio, link=link, fuente="easy.cl"
-                    ))
-            except Exception as e:
-                logger.debug(f"Easy: Error procesando tarjeta: {e}")
-                continue
+        logger.info(
+            f"Easy: {len(results)} productos extraidos para '{search_query}'"
+        )
 
     except PwTimeout:
-        logger.warning(f"Easy: Timeout navegando a búsqueda de '{query}'")
+        logger.warning(f"Easy: Timeout navegando a '{search_query}'")
     except Exception as e:
-        logger.error(f"Easy: Error general scraping '{query}': {e}")
-
-    return results
-
-
-async def _scrape_construmart(page: Page, query: str) -> list[ProductResult]:
-    """Scraper para Construmart.cl — busca productos y extrae nombre, precio y link."""
-    results: list[ProductResult] = []
-    search_url = f"https://www.construmart.cl/search?q={query.replace(' ', '+')}"
-
-    try:
-        await page.goto(search_url, wait_until="domcontentloaded", timeout=PAGE_TIMEOUT)
-        await _random_delay(1.0)
-
-        product_selectors = [
-            "[data-testid='product-card']",
-            "article[class*='product']",
-            "div[class*='ProductCard']",
-            "div[class*='product-card']",
-            ".product-item",
-            ".vtex-search-result-3-x-galleryItem",
-            "div[class*='gallery'] article",
-        ]
-
-        product_container = None
-        for sel in product_selectors:
-            try:
-                await page.wait_for_selector(sel, timeout=8000)
-                product_container = sel
-                break
-            except PwTimeout:
-                continue
-
-        if not product_container:
-            logger.warning(f"Construmart: No se encontraron tarjetas de producto para '{query}'")
-            return results
-
-        cards = await page.query_selector_all(product_container)
-        for card in cards[:10]:
-            try:
-                nombre = ""
-                for name_sel in ["[class*='productName']", "[class*='product-name']", "h2", "h3", "[class*='title']", "a"]:
-                    el = await card.query_selector(name_sel)
-                    if el:
-                        nombre = (await el.inner_text()).strip()
-                        if len(nombre) > 5:
-                            break
-
-                precio_text = ""
-                for price_sel in [
-                    "[class*='sellingPrice']", "[class*='price']",
-                    "[class*='Price']", "span[class*='price']",
-                ]:
-                    el = await card.query_selector(price_sel)
-                    if el:
-                        precio_text = (await el.inner_text()).strip()
-                        if precio_text and any(c.isdigit() for c in precio_text):
-                            break
-
-                link = ""
-                link_el = await card.query_selector("a[href*='/product/']")
-                if not link_el:
-                    link_el = await card.query_selector("a[href]")
-                if link_el:
-                    href = await link_el.get_attribute("href")
-                    if href:
-                        link = href if href.startswith("http") else f"https://www.construmart.cl{href}"
-
-                precio = _parse_price(precio_text)
-
-                if nombre and precio > 0:
-                    results.append(ProductResult(
-                        nombre=nombre, precio=precio, link=link, fuente="construmart.cl"
-                    ))
-            except Exception as e:
-                logger.debug(f"Construmart: Error procesando tarjeta: {e}")
-                continue
-
-    except PwTimeout:
-        logger.warning(f"Construmart: Timeout navegando a búsqueda de '{query}'")
-    except Exception as e:
-        logger.error(f"Construmart: Error general scraping '{query}': {e}")
+        logger.error(f"Easy: Error scraping '{search_query}': {e}")
 
     return results
 
 
 # ---------------------------------------------------------------------------
-# Utilidades
+# Utilidades de parsing y matching
 # ---------------------------------------------------------------------------
 
 def _parse_price(text: str) -> float:
-    """Extrae un precio numérico de un string como '$4.990' → 4990.0"""
+    """Extrae un precio numérico de un string como '$4.990' -> 4990.0"""
     if not text:
         return 0.0
-    # Eliminar todo excepto dígitos y separadores
     cleaned = re.sub(r"[^\d.,]", "", text)
-    # En Chile: punto es separador de miles, coma es decimal
-    # Pero muchos sitios usan solo punto como separador de miles sin decimal
     if "," in cleaned and "." in cleaned:
-        # Formato: 1.234,56
         cleaned = cleaned.replace(".", "").replace(",", ".")
     elif "," in cleaned:
-        # Podría ser 1,234 (miles) o 1,5 (decimal)
         parts = cleaned.split(",")
         if len(parts[-1]) == 3:
-            # Es separador de miles: 1,234
             cleaned = cleaned.replace(",", "")
         else:
-            # Es decimal: 1,5
             cleaned = cleaned.replace(",", ".")
     else:
-        # Solo puntos: 1.234 (miles en Chile)
-        # Si tiene más de un punto, son separadores de miles
         if cleaned.count(".") > 1:
             cleaned = cleaned.replace(".", "")
         elif "." in cleaned:
             parts = cleaned.split(".")
             if len(parts[-1]) == 3:
                 cleaned = cleaned.replace(".", "")
-            # else: es decimal normal
 
     try:
         return float(cleaned)
@@ -420,16 +346,54 @@ def _parse_price(text: str) -> float:
 def _normalize_for_matching(text: str) -> str:
     """Normaliza texto para mejorar el fuzzy matching."""
     text = text.upper().strip()
-    # Eliminar palabras genéricas que no aportan al matching
+    # Cortar en el primer separador de detalle extra
+    for sep in [". ", ", ", " - ", " / ", "(", ";"]:
+        idx = text.find(sep)
+        if idx > 10:
+            text = text[:idx].strip()
+            break
     noise_words = [
         "PACK", "UNIDAD", "UN", "UND", "SKU", "COD", "CODIGO",
-        "CONSTRUCCION", "PROFESIONAL", "HOGAR",
+        "CONSTRUCCION", "PROFESIONAL", "HOGAR", "C/U",
+        "MARCA", "MODELO", "REF", "TIPO",
     ]
     for w in noise_words:
         text = re.sub(rf"\b{w}\b", "", text)
-    # Normalizar espacios
+    # Quitar caracteres especiales que no aportan al matching
+    text = re.sub(r"[^\w\s/]", " ", text)
     text = re.sub(r"\s+", " ", text).strip()
     return text
+
+
+# Palabras genéricas que no son discriminatorias para el matching
+_STOPWORDS = {
+    "DE", "LA", "EL", "LOS", "LAS", "EN", "CON", "PARA", "POR",
+    "DEL", "AL", "UN", "UNA", "SU", "MAS", "Y", "O", "A", "E",
+    "QUE", "SE", "NO", "ES",
+}
+
+
+def _extract_keywords(text: str) -> set[str]:
+    """
+    Extrae palabras clave significativas de un texto normalizado.
+    Solo palabras de 3+ chars que no sean stopwords.
+    """
+    words = text.upper().split()
+    return {w for w in words if len(w) >= 3 and w not in _STOPWORDS}
+
+
+def _keyword_overlap_ratio(query_keywords: set[str], candidate_text: str) -> float:
+    """
+    Calcula qué fracción de las keywords de la query aparecen en el
+    texto del candidato (búsqueda por substring para capturar variantes).
+    Retorna un valor entre 0.0 y 1.0.
+    """
+    if not query_keywords:
+        return 1.0
+
+    candidate_upper = candidate_text.upper()
+    hits = sum(1 for kw in query_keywords if kw in candidate_upper)
+    return hits / len(query_keywords)
 
 
 def _fuzzy_match(
@@ -438,37 +402,132 @@ def _fuzzy_match(
     threshold: int = SIMILARITY_THRESHOLD,
 ) -> Optional[tuple[ProductResult, float]]:
     """
-    Busca el mejor match en los resultados usando RapidFuzz.
+    Busca el mejor match en los resultados usando RapidFuzz + validación
+    de keywords. Combina fuzzy score con overlap de palabras clave para
+    evitar matches falsos como "Fuente de agua" para "Fuente de poder".
     Retorna (mejor_producto, score) o None si ninguno supera el umbral.
     """
     if not results:
         return None
 
     query_norm = _normalize_for_matching(query)
+    query_keywords = _extract_keywords(query_norm)
     choices = [_normalize_for_matching(r.nombre) for r in results]
 
-    # Usar token_sort_ratio que es más robusto para nombres de productos
-    # donde el orden de las palabras puede variar
-    best = rfprocess.extractOne(
-        query_norm,
-        choices,
-        scorer=fuzz.token_sort_ratio,
-        score_cutoff=0,  # No cortar, evaluamos nosotros
+    best_score = 0.0
+    best_idx = 0
+
+    for i, choice in enumerate(choices):
+        # Utilizar la logica de WRatio
+        base_score = fuzz.WRatio(query_norm, choice)
+
+        # Verificar overlap de keywords: penalizar si faltan palabras clave
+        kw_overlap = _keyword_overlap_ratio(query_keywords, choice)
+
+        if kw_overlap == 0 and len(query_keywords) > 0:
+            penalty = 0.5
+        elif kw_overlap < 0.4:
+            penalty = 0.85
+        else:
+            penalty = 1.0
+
+        combined = base_score * penalty
+
+        logger.debug(
+            f"    Candidato: '{choice[:50]}' -> "
+            f"base={base_score:.0f}%, keywords={kw_overlap:.0%}, "
+            f"final={combined:.0f}%"
+        )
+
+        if combined > best_score:
+            best_score = combined
+            best_idx = i
+
+    logger.debug(
+        f"  >> Mejor: '{query[:40]}' vs '{results[best_idx].nombre[:40]}' "
+        f"-> {best_score:.0f}%"
     )
 
-    if best is None:
-        return None
+    return results[best_idx], best_score
 
-    matched_text, score, idx = best
 
-    if score >= threshold:
-        confianza = "alta"
-    elif score >= 60:
-        confianza = "media"
-    else:
-        confianza = "baja"
+# ---------------------------------------------------------------------------
+# Scraping síncrono en un thread — lo que llama el PriceEngine
+# ---------------------------------------------------------------------------
 
-    return results[idx], score
+def _run_scrape_in_thread(
+    item_name: str,
+    sources: list[str],
+) -> list[ProductResult]:
+    """
+    Ejecuta los scrapers de forma síncrona dentro de un thread.
+    Crear y destruir el browser por cada búsqueda para evitar leaks.
+    """
+    all_results: list[ProductResult] = []
+
+    scrapers = {
+        "sodimac.cl": _scrape_sodimac_sync,
+        "easy.cl": _scrape_easy_sync,
+    }
+
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(
+            headless=True,
+            args=[
+                "--disable-blink-features=AutomationControlled",
+                "--no-sandbox",
+                "--disable-dev-shm-usage",
+            ],
+        )
+
+        for source in sources:
+            scraper_fn = scrapers.get(source)
+            if not scraper_fn:
+                continue
+
+            for attempt in range(1, MAX_RETRIES + 1):
+                context = None
+                try:
+                    context = browser.new_context(
+                        user_agent=random.choice(USER_AGENTS),
+                        viewport={"width": 1366, "height": 768},
+                        locale="es-CL",
+                    )
+                    page = context.new_page()
+                    # Bloquear recursos pesados
+                    page.route(
+                        "**/*.{png,jpg,jpeg,gif,svg,webp,woff,woff2,ttf,eot}",
+                        lambda route: route.abort(),
+                    )
+                    page.route("**/analytics*", lambda route: route.abort())
+                    page.route("**/tracking*", lambda route: route.abort())
+                    page.route("**/gtm*", lambda route: route.abort())
+
+                    site_results = scraper_fn(page, item_name)
+                    if site_results:
+                        all_results.extend(site_results)
+                        break
+                    else:
+                        logger.info(
+                            f"{source}: 0 resultados para "
+                            f"'{item_name[:40]}' (intento {attempt})"
+                        )
+                except Exception as e:
+                    logger.warning(
+                        f"{source}: Error intento {attempt}/{MAX_RETRIES}: {e}"
+                    )
+                    if attempt < MAX_RETRIES:
+                        time.sleep(BASE_DELAY * attempt)
+                finally:
+                    if context:
+                        try:
+                            context.close()
+                        except Exception:
+                            pass
+
+        browser.close()
+
+    return all_results
 
 
 # ---------------------------------------------------------------------------
@@ -477,58 +536,18 @@ def _fuzzy_match(
 
 class PriceEngine:
     """
-    Motor de precios que busca en múltiples sitios de construcción chilenos.
-    Usa Playwright headless, RapidFuzz para matching y SQLite para caché.
+    Motor de precios que busca en Sodimac (Homecenter) y Easy.
+    Usa Playwright sync (en un thread), RapidFuzz y SQLite cache.
     """
 
-    SCRAPERS = {
-        "sodimac.cl": _scrape_sodimac,
-        "easy.cl": _scrape_easy,
-        "construmart.cl": _scrape_construmart,
-    }
+    SOURCES = ["sodimac.cl", "easy.cl"]
 
     def __init__(self):
-        self._browser: Optional[Browser] = None
-        self._playwright = None
-
-    async def _ensure_browser(self):
-        """Inicializa el navegador Playwright si no está activo."""
-        if self._browser is None or not self._browser.is_connected():
-            self._playwright = await async_playwright().start()
-            self._browser = await self._playwright.chromium.launch(
-                headless=True,
-                args=[
-                    "--disable-blink-features=AutomationControlled",
-                    "--no-sandbox",
-                    "--disable-dev-shm-usage",
-                ],
-            )
-            logger.info("Browser Playwright iniciado (headless)")
+        pass
 
     async def close(self):
-        """Cierra el navegador."""
-        if self._browser:
-            await self._browser.close()
-            self._browser = None
-        if self._playwright:
-            await self._playwright.stop()
-            self._playwright = None
-
-    async def _new_page(self) -> Page:
-        """Crea una nueva pestaña con User-Agent aleatorio."""
-        await self._ensure_browser()
-        context = await self._browser.new_context(
-            user_agent=random.choice(USER_AGENTS),
-            viewport={"width": 1366, "height": 768},
-            locale="es-CL",
-        )
-        page = await context.new_page()
-        # Bloquear recursos pesados para acelerar
-        await page.route("**/*.{png,jpg,jpeg,gif,svg,webp,woff,woff2,ttf,eot}", lambda route: route.abort())
-        await page.route("**/analytics*", lambda route: route.abort())
-        await page.route("**/tracking*", lambda route: route.abort())
-        await page.route("**/gtm*", lambda route: route.abort())
-        return page
+        """Cleanup (no-op — browser se crea y destruye por batch)."""
+        pass
 
     async def get_best_price(
         self,
@@ -537,23 +556,18 @@ class PriceEngine:
         sources: list[str] | None = None,
     ) -> PriceMatch:
         """
-        Busca el mejor precio para un ítem en todos los sitios configurados.
-
-        Args:
-            item_name: Nombre del material (ej: "Pino 2x4")
-            region: Región/comuna (default: Santiago)
-            sources: Lista de fuentes a consultar (None = todas)
-
-        Returns:
-            PriceMatch con el mejor resultado encontrado.
+        Busca el mejor precio para un item en Sodimac y Easy.
         """
-        active_sources = sources or list(self.SCRAPERS.keys())
+        active_sources = sources or self.SOURCES
 
         # 1. Revisar caché
         cached = await cache.get_cached(item_name, region)
         if cached:
-            best = cached[0]  # Ya ordenado por precio ASC
-            logger.info(f"Cache hit para '{item_name}' → ${best['precio']:,.0f} ({best['fuente']})")
+            best = cached[0]
+            logger.info(
+                f"Cache hit para '{item_name[:40]}' -> "
+                f"${best['precio']:,.0f} ({best['fuente']})"
+            )
             return PriceMatch(
                 nombre_original=item_name,
                 nombre_encontrado=best["nombre_encontrado"],
@@ -563,73 +577,67 @@ class PriceEngine:
                 fuente=best["fuente"],
                 desde_cache=True,
                 region=region,
-                confianza="alta" if best["similitud"] >= SIMILARITY_THRESHOLD else "media",
+                confianza=(
+                    "alta"
+                    if best["similitud"] >= SIMILARITY_THRESHOLD
+                    else "media"
+                ),
             )
 
-        # 2. Scraping en paralelo de todos los sitios
-        all_results: list[ProductResult] = []
-        errors: list[str] = []
-
-        async def _scrape_with_retries(source_name: str):
-            scraper_fn = self.SCRAPERS[source_name]
-            for attempt in range(1, MAX_RETRIES + 1):
-                page = None
-                try:
-                    page = await self._new_page()
-                    results = await scraper_fn(page, item_name)
-                    if results:
-                        all_results.extend(results)
-                        logger.info(f"{source_name}: {len(results)} resultados para '{item_name}'")
-                        return
-                    else:
-                        logger.info(f"{source_name}: 0 resultados para '{item_name}' (intento {attempt})")
-                except Exception as e:
-                    logger.warning(f"{source_name}: Error intento {attempt}/{MAX_RETRIES}: {e}")
-                    if attempt < MAX_RETRIES:
-                        await asyncio.sleep(BASE_DELAY * attempt)
-                finally:
-                    if page:
-                        try:
-                            await page.context.close()
-                        except Exception:
-                            pass
-
-            errors.append(f"{source_name}: Sin resultados tras {MAX_RETRIES} intentos")
-
-        # Ejecutar scrapers en paralelo
-        tasks = [_scrape_with_retries(s) for s in active_sources if s in self.SCRAPERS]
-        await asyncio.gather(*tasks)
+        # 2. Scraping en thread (sync Playwright)
+        loop = asyncio.get_event_loop()
+        all_results = await loop.run_in_executor(
+            _executor,
+            _run_scrape_in_thread,
+            item_name,
+            active_sources,
+        )
 
         # 3. Fuzzy matching
         if not all_results:
-            error_msg = "; ".join(errors) if errors else "No se encontraron resultados en ningún sitio"
-            logger.warning(f"Sin resultados totales para '{item_name}': {error_msg}")
+            logger.warning(
+                f"Sin resultados para '{item_name[:40]}'"
+            )
             return PriceMatch(
                 nombre_original=item_name,
                 region=region,
                 confianza="baja",
-                error=error_msg,
+                error="No se encontraron resultados en ningun sitio",
             )
 
         match = _fuzzy_match(item_name, all_results)
 
         if match is None:
-            # No hubo match suficiente — devolver el más barato como referencia
-            cheapest = min(all_results, key=lambda r: r.precio)
             return PriceMatch(
                 nombre_original=item_name,
-                nombre_encontrado=cheapest.nombre,
-                precio=cheapest.precio,
-                link=cheapest.link,
-                similitud=0.0,
-                fuente=cheapest.fuente,
                 region=region,
                 confianza="baja",
-                error=f"Ningún resultado superó el umbral de similitud ({SIMILARITY_THRESHOLD}%)",
+                error="No se encontraron resultados en ningun sitio",
             )
 
         best_product, score = match
-        confianza = "alta" if score >= SIMILARITY_THRESHOLD else ("media" if score >= 60 else "baja")
+
+        if score < SIMILARITY_THRESHOLD:
+            logger.info(
+                f"  >> Descartado en motor: score {score:.0f}% < umbral {SIMILARITY_THRESHOLD}%"
+            )
+            return PriceMatch(
+                nombre_original=item_name,
+                nombre_encontrado=best_product.nombre,
+                precio=0.0,
+                link=best_product.link,
+                similitud=round(score, 1),
+                fuente=best_product.fuente,
+                desde_cache=False,
+                region=region,
+                confianza="baja",
+                error=f"Similitud baja ({round(score, 1)}% < {SIMILARITY_THRESHOLD}%)",
+            )
+        confianza = (
+            "alta"
+            if score >= 80
+            else ("media" if score >= SIMILARITY_THRESHOLD else "baja")
+        )
 
         # 4. Guardar en caché
         await cache.set_cached(
@@ -643,7 +651,8 @@ class PriceEngine:
         )
 
         logger.info(
-            f"Mejor precio para '{item_name}': ${best_product.precio:,.0f} "
+            f"Mejor precio para '{item_name[:40]}': "
+            f"${best_product.precio:,.0f} "
             f"({best_product.fuente}, similitud={score:.1f}%)"
         )
 
@@ -659,111 +668,38 @@ class PriceEngine:
             confianza=confianza,
         )
 
-    async def get_prices_batch(
-        self,
-        items: list[str],
-        region: str = DEFAULT_REGION,
-    ) -> list[PriceMatch]:
-        """Busca precios para múltiples ítems."""
-        results = []
-        for item_name in items:
-            result = await self.get_best_price(item_name, region)
-            results.append(result)
-            await _random_delay(0.5)
-        return results
-
-    async def export_quotation(
-        self,
-        dxf_items: list[dict],
-        region: str = DEFAULT_REGION,
-    ) -> dict:
-        """
-        Combina ítems extraídos del DXF con precios encontrados.
-
-        Args:
-            dxf_items: Lista de dicts con claves 'nombre' y 'cantidad'
-            region: Región para precios
-
-        Returns:
-            Cotización completa con totales.
-        """
-        quotation_items = []
-        total = 0.0
-        items_sin_precio = []
-
-        for dxf_item in dxf_items:
-            nombre = dxf_item.get("nombre", "")
-            cantidad = dxf_item.get("cantidad", 1)
-
-            match = await self.get_best_price(nombre, region)
-
-            if match.precio > 0 and match.confianza != "baja":
-                precio_total = match.precio * cantidad
-                total += precio_total
-                quotation_items.append({
-                    "nombre_dxf": nombre,
-                    "cantidad": cantidad,
-                    "nombre_encontrado": match.nombre_encontrado,
-                    "precio_unitario": match.precio,
-                    "precio_total": precio_total,
-                    "link": match.link,
-                    "similitud": match.similitud,
-                    "fuente": match.fuente,
-                    "confianza": match.confianza,
-                    "desde_cache": match.desde_cache,
-                })
-            else:
-                items_sin_precio.append({
-                    "nombre_dxf": nombre,
-                    "cantidad": cantidad,
-                    "error": match.error or "Precio no encontrado",
-                })
-
-            await _random_delay(0.5)
-
-        return {
-            "region": region,
-            "items": quotation_items,
-            "total_cotizacion": round(total),
-            "items_con_precio": len(quotation_items),
-            "items_sin_precio": items_sin_precio,
-            "total_items_sin_precio": len(items_sin_precio),
-        }
-
 
 # ---------------------------------------------------------------------------
 # CLI para testing
 # ---------------------------------------------------------------------------
 async def _test_main():
-    """Ejecutar un test rápido desde la línea de comandos."""
+    """Ejecutar un test rapido desde la linea de comandos."""
     engine = PriceEngine()
     try:
         print("=" * 60)
-        print("🔍 Test del Motor de Precios")
+        print("Test del Motor de Precios")
         print("=" * 60)
 
         test_items = [
-            "Pino 2x4",
-            "Cemento Polpaico",
-            "Fierro estriado 8mm",
+            "Downlight LED redondo 3w luz calida",
+            "Tuberia EMT 3/4",
+            "Fuente de poder 12V 120W exterior",
         ]
 
         for item in test_items:
-            print(f"\n🔎 Buscando: '{item}' en Santiago...")
+            print(f"\nBuscando: '{item}'...")
             result = await engine.get_best_price(item, "Santiago")
             if result.error:
-                print(f"   ⚠️  Error: {result.error}")
+                print(f"  Error: {result.error}")
+                if result.nombre_encontrado:
+                    print(f"  Referencia: {result.nombre_encontrado}")
+                    print(f"  Precio: ${result.precio:,.0f}")
             else:
-                print(f"   ✅ Encontrado: {result.nombre_encontrado}")
-                print(f"   💰 Precio: ${result.precio:,.0f}")
-                print(f"   📊 Similitud: {result.similitud}%")
-                print(f"   🌐 Fuente: {result.fuente}")
-                print(f"   🔗 Link: {result.link}")
-                print(f"   📦 Cache: {'Sí' if result.desde_cache else 'No'}")
-
-        # Stats de caché
-        stats = await cache.get_stats()
-        print(f"\n📊 Caché: {stats}")
+                print(f"  Encontrado: {result.nombre_encontrado}")
+                print(f"  Precio: ${result.precio:,.0f}")
+                print(f"  Similitud: {result.similitud}%")
+                print(f"  Fuente: {result.fuente}")
+                print(f"  Link: {result.link}")
 
     finally:
         await engine.close()

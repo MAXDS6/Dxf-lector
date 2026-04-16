@@ -64,6 +64,36 @@ _QTY_HEADERS = {
 }
 
 
+def _is_header_row(row: tuple) -> bool:
+    """Determina si una fila parece ser un encabezado (texto, no datos)."""
+    if not row:
+        return False
+    cells = [str(c).strip().lower() if c else "" for c in row]
+    # Si alguna celda coincide con headers conocidos, es header
+    known = _NAME_HEADERS | _QTY_HEADERS
+    matches = sum(1 for c in cells if c in known)
+    if matches >= 1:
+        return True
+    # Si hay pocas celdas y ninguna es numérica, probablemente es header
+    numeric_count = 0
+    for c in cells:
+        try:
+            float(c)
+            numeric_count += 1
+        except (ValueError, TypeError):
+            pass
+    # Si la segunda celda (típicamente cantidad) no es un número, es header
+    if len(cells) >= 2 and cells[1]:
+        try:
+            float(cells[1])
+            return False  # La segunda celda es numérica → datos
+        except (ValueError, TypeError):
+            # Podría ser header si es texto corto
+            if len(cells[1]) < 20:
+                return True
+    return False
+
+
 def _detect_columns(headers: list[str]) -> tuple[int | None, int | None]:
     name_col = None
     qty_col = None
@@ -84,36 +114,58 @@ def _parse_excel(filepath: str) -> list[dict]:
     for sheet_name in wb.sheetnames:
         ws = wb[sheet_name]
         rows = list(ws.iter_rows(values_only=True))
-        if len(rows) < 2:
+        if not rows:
             continue
 
-        headers = [str(c) if c else "" for c in rows[0]]
-        name_col, qty_col = _detect_columns(headers)
+        # Detectar si la primera fila es header o datos
+        first_row = rows[0]
+        has_header = _is_header_row(first_row)
 
+        if has_header:
+            headers = [str(c) if c else "" for c in first_row]
+            name_col, qty_col = _detect_columns(headers)
+            data_rows = rows[1:]
+        else:
+            # Sin header: asumir col 0 = nombre, intentar detectar col numérica
+            name_col = None
+            qty_col = None
+            headers = [str(c) if c else "" for c in first_row]
+            data_rows = rows  # Todas las filas son datos
+
+        # Detectar columna de nombre por heurística si no se encontró
         if name_col is None:
-            for i, h in enumerate(headers):
-                if h and len(h) > 3 and not h.replace(".", "").replace(",", "").isdigit():
-                    name_col = i
-                    break
+            for i in range(len(first_row)):
+                cell_val = first_row[i]
+                if cell_val and isinstance(cell_val, str) and len(str(cell_val).strip()) > 3:
+                    # Verificar que no sea solo un número
+                    try:
+                        float(str(cell_val).strip())
+                        continue
+                    except (ValueError, TypeError):
+                        name_col = i
+                        break
             if name_col is None:
                 name_col = 0
 
+        # Detectar columna de cantidad por heurística si no se encontró
         if qty_col is None:
-            for i in range(len(headers)):
-                if i != name_col:
-                    numeric_count = 0
-                    for row in rows[1:min(6, len(rows))]:
-                        if i < len(row) and row[i] is not None:
-                            try:
-                                float(row[i])
-                                numeric_count += 1
-                            except (ValueError, TypeError):
-                                pass
-                    if numeric_count >= len(rows[1:min(6, len(rows))]) * 0.5:
-                        qty_col = i
-                        break
+            for i in range(len(first_row)):
+                if i == name_col:
+                    continue
+                numeric_count = 0
+                check_rows = data_rows[:min(5, len(data_rows))]
+                for row in check_rows:
+                    if i < len(row) and row[i] is not None:
+                        try:
+                            float(row[i])
+                            numeric_count += 1
+                        except (ValueError, TypeError):
+                            pass
+                if numeric_count >= len(check_rows) * 0.5 and numeric_count > 0:
+                    qty_col = i
+                    break
 
-        for row in rows[1:]:
+        for row in data_rows:
             if name_col is not None and name_col < len(row):
                 nombre = str(row[name_col]).strip() if row[name_col] else ""
                 if not nombre or nombre.lower() in ("none", "nan", ""):
@@ -135,7 +187,11 @@ def _parse_excel(filepath: str) -> list[dict]:
 
 
 def _create_output_excel(items_with_prices: list[dict], output_path: str):
-    """Genera un Excel formateado con los precios encontrados."""
+    """
+    Genera un Excel formateado con los precios encontrados.
+    Columnas: Item Original | Item Encontrado | Cantidad | Precio Unitario |
+              Precio Total | Fuente | Link
+    """
     wb = openpyxl.Workbook()
 
     # Agrupar por hoja de origen
@@ -148,37 +204,48 @@ def _create_output_excel(items_with_prices: list[dict], output_path: str):
 
     # Estilos
     header_font = Font(name="Calibri", bold=True, color="FFFFFF", size=11)
-    header_fill = PatternFill(start_color="4A3AFF", end_color="4A3AFF", fill_type="solid")
-    header_align = Alignment(horizontal="center", vertical="center", wrap_text=True)
+    header_fill = PatternFill(
+        start_color="4A3AFF", end_color="4A3AFF", fill_type="solid"
+    )
+    header_align = Alignment(
+        horizontal="center", vertical="center", wrap_text=True
+    )
     thin_border = Border(
         left=Side(style="thin", color="D0D0D0"),
         right=Side(style="thin", color="D0D0D0"),
         top=Side(style="thin", color="D0D0D0"),
         bottom=Side(style="thin", color="D0D0D0"),
     )
-    price_font = Font(name="Calibri", size=11)
-    price_fill_found = PatternFill(start_color="E8F5E9", end_color="E8F5E9", fill_type="solid")
-    price_fill_not = PatternFill(start_color="FFF3E0", end_color="FFF3E0", fill_type="solid")
+    price_fill_found = PatternFill(
+        start_color="E8F5E9", end_color="E8F5E9", fill_type="solid"
+    )
+    price_fill_not = PatternFill(
+        start_color="FFF3E0", end_color="FFF3E0", fill_type="solid"
+    )
     total_font = Font(name="Calibri", bold=True, size=12)
-    total_fill = PatternFill(start_color="E8EAF6", end_color="E8EAF6", fill_type="solid")
-    link_font = Font(name="Calibri", color="1155CC", underline="single", size=10)
+    total_fill = PatternFill(
+        start_color="E8EAF6", end_color="E8EAF6", fill_type="solid"
+    )
+    link_font = Font(
+        name="Calibri", color="1155CC", underline="single", size=10
+    )
 
     first_sheet = True
     for sheet_name, sheet_items in sheets.items():
         if first_sheet:
             ws = wb.active
-            ws.title = sheet_name[:31]  # Excel limita a 31 chars
+            ws.title = sheet_name[:31]
             first_sheet = False
         else:
             ws = wb.create_sheet(title=sheet_name[:31])
 
         # Headers
         headers_row = [
-            "Material (Original)",
+            "Item Original",
+            "Item Encontrado",
             "Cantidad",
-            "Producto Encontrado",
-            "Precio Unitario",
-            "Precio Total",
+            "Precio Unitario ($)",
+            "Precio Total ($)",
             "Similitud (%)",
             "Fuente",
             "Link",
@@ -200,39 +267,74 @@ def _create_output_excel(items_with_prices: list[dict], output_path: str):
 
             fill = price_fill_found if encontrado else price_fill_not
 
-            ws.cell(row=row_idx, column=1, value=item.get("nombre_dxf", item.get("nombre", ""))).border = thin_border
-            ws.cell(row=row_idx, column=2, value=cantidad).border = thin_border
-            ws.cell(row=row_idx, column=2).alignment = Alignment(horizontal="center")
+            # Col 1: Item Original
+            ws.cell(
+                row=row_idx, column=1,
+                value=item.get("nombre_dxf", item.get("nombre", ""))
+            ).border = thin_border
 
-            ws.cell(row=row_idx, column=3, value=item.get("nombre_encontrado", "—")).border = thin_border
+            # Col 2: Item Encontrado
+            ws.cell(
+                row=row_idx, column=2,
+                value=item.get("nombre_encontrado", "—")
+            ).border = thin_border
 
-            price_cell = ws.cell(row=row_idx, column=4, value=precio_unitario if encontrado else None)
+            # Col 3: Cantidad
+            ws.cell(row=row_idx, column=3, value=cantidad).border = thin_border
+            ws.cell(row=row_idx, column=3).alignment = Alignment(
+                horizontal="center"
+            )
+
+            # Col 4: Precio Unitario
+            price_cell = ws.cell(
+                row=row_idx, column=4,
+                value=precio_unitario if encontrado else None,
+            )
             price_cell.number_format = '#,##0'
             price_cell.fill = fill
             price_cell.border = thin_border
 
-            total_cell = ws.cell(row=row_idx, column=5, value=precio_total if encontrado else None)
+            # Col 5: Precio Total (= Cantidad × Precio Unitario)
+            total_cell = ws.cell(
+                row=row_idx, column=5,
+                value=precio_total if encontrado else None,
+            )
             total_cell.number_format = '#,##0'
             total_cell.fill = fill
             total_cell.border = thin_border
 
-            sim_cell = ws.cell(row=row_idx, column=6, value=item.get("similitud", 0) if encontrado else None)
+            # Col 6: Similitud
+            sim_cell = ws.cell(
+                row=row_idx, column=6,
+                value=item.get("similitud", 0) if encontrado else None,
+            )
             sim_cell.number_format = '0.0'
             sim_cell.border = thin_border
             sim_cell.alignment = Alignment(horizontal="center")
 
-            ws.cell(row=row_idx, column=7, value=item.get("fuente", "—")).border = thin_border
+            # Col 7: Fuente
+            ws.cell(
+                row=row_idx, column=7,
+                value=item.get("fuente", "—"),
+            ).border = thin_border
 
+            # Col 8: Link
             link = item.get("link", "")
             if link:
-                link_cell = ws.cell(row=row_idx, column=8, value="Ver producto")
+                link_cell = ws.cell(
+                    row=row_idx, column=8, value="Ver producto"
+                )
                 link_cell.hyperlink = link
                 link_cell.font = link_font
             else:
                 ws.cell(row=row_idx, column=8, value="—")
             ws.cell(row=row_idx, column=8).border = thin_border
 
-            estado = item.get("error", "✅ Encontrado" if encontrado else "⚠ Sin precio")
+            # Col 9: Estado
+            estado = item.get(
+                "error",
+                "✅ Encontrado" if encontrado else "⚠ Sin precio",
+            )
             ws.cell(row=row_idx, column=9, value=estado).border = thin_border
 
         # Total row
@@ -249,7 +351,7 @@ def _create_output_excel(items_with_prices: list[dict], output_path: str):
         total_cell.border = thin_border
 
         # Column widths
-        col_widths = [30, 10, 35, 15, 15, 12, 15, 15, 18]
+        col_widths = [40, 35, 10, 18, 18, 12, 15, 15, 18]
         for i, w in enumerate(col_widths, 1):
             ws.column_dimensions[get_column_letter(i)].width = w
 
@@ -297,7 +399,7 @@ async def upload_excel(file: UploadFile = File(...)):
 @app.post("/process")
 async def process_and_download(file: UploadFile = File(...)):
     """
-    Recibe Excel, busca precios para cada ítem en Sodimac/Easy/Construmart,
+    Recibe Excel, busca precios para cada ítem en Sodimac y Easy,
     y devuelve un Excel con todos los precios.
     """
     if not file.filename.lower().endswith((".xlsx", ".xls")):
@@ -320,38 +422,29 @@ async def process_and_download(file: UploadFile = File(...)):
     if not items:
         raise HTTPException(status_code=400, detail="No se encontraron ítems en el Excel")
 
-    # Buscar precios
+    # Buscar precios (limpiar caché previo para resultados frescos)
+    await cache.clear_all()
     engine = await _get_engine()
     results = []
 
     for item in items:
         try:
             match = await engine.get_best_price(item["nombre"], "Santiago")
-            if match.precio > 0 and match.confianza != "baja":
-                results.append({
-                    "nombre_dxf": item["nombre"],
-                    "cantidad": item["cantidad"],
-                    "hoja": item["hoja"],
-                    "nombre_encontrado": match.nombre_encontrado,
-                    "precio_unitario": match.precio,
-                    "precio_total": match.precio * item["cantidad"],
-                    "similitud": match.similitud,
-                    "fuente": match.fuente,
-                    "link": match.link,
-                })
-            else:
-                results.append({
-                    "nombre_dxf": item["nombre"],
-                    "cantidad": item["cantidad"],
-                    "hoja": item["hoja"],
-                    "nombre_encontrado": match.nombre_encontrado or "—",
-                    "precio_unitario": 0,
-                    "precio_total": 0,
-                    "similitud": match.similitud,
-                    "fuente": match.fuente or "—",
-                    "link": "",
-                    "error": match.error or "Sin precio encontrado",
-                })
+            precio_unitario = match.precio if match.precio > 0 else 0
+            precio_total = precio_unitario * item["cantidad"]
+
+            results.append({
+                "nombre_dxf": item["nombre"],
+                "cantidad": item["cantidad"],
+                "hoja": item["hoja"],
+                "nombre_encontrado": match.nombre_encontrado or "—",
+                "precio_unitario": precio_unitario,
+                "precio_total": precio_total,
+                "similitud": match.similitud,
+                "fuente": match.fuente or "—",
+                "link": match.link or "",
+                "error": match.error,
+            })
         except Exception as e:
             results.append({
                 "nombre_dxf": item["nombre"],

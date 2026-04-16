@@ -189,7 +189,7 @@
         <div class="header">
             <div class="header-badge">⚡ Motor de Precios v1.0</div>
             <h1>Cotización Inteligente</h1>
-            <p class="subtitle">Sube el Excel de tu lector DXF y obtén los precios de Sodimac, Easy y Construmart</p>
+            <p class="subtitle">Sube el Excel con tus materiales y obtén los precios de Sodimac (Homecenter) y Easy</p>
         </div>
 
         <!-- STEP 1: Upload -->
@@ -319,7 +319,7 @@
 
                 if (progress > 30 && progress < 60) {
                     $('progressText').textContent = 'Buscando precios en las tiendas...';
-                    $('progressDetail').textContent = 'Consultando Sodimac, Easy y Construmart';
+                    $('progressDetail').textContent = 'Consultando Sodimac (Homecenter) y Easy';
                 } else if (progress >= 60) {
                     $('progressText').textContent = 'Generando Excel con resultados...';
                     $('progressDetail').textContent = 'Ya casi está listo';
