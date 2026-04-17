@@ -4,7 +4,7 @@ Servidor FastAPI para el Motor de Precios de materiales de construcción.
 Recibe un Excel del lector DXF, busca precios y devuelve un Excel con resultados.
 """
 
-from fastapi import FastAPI, Request, HTTPException, File, UploadFile
+from fastapi import FastAPI, Request, HTTPException, File, UploadFile, Form
 from fastapi.responses import HTMLResponse, FileResponse
 from fastapi.templating import Jinja2Templates
 from typing import Optional
@@ -16,6 +16,9 @@ from openpyxl.utils import get_column_letter
 import tempfile
 import os
 import json
+from dotenv import load_dotenv
+
+load_dotenv()
 
 from pricing.scraper import PriceEngine
 from pricing import cache
@@ -397,9 +400,13 @@ async def upload_excel(file: UploadFile = File(...)):
 
 
 @app.post("/process")
-async def process_and_download(file: UploadFile = File(...)):
+async def process_and_download(
+    file: UploadFile = File(...),
+    api_key: Optional[str] = Form(None)
+):
     """
     Recibe Excel, busca precios para cada ítem en Sodimac y Easy,
+    o en SerpApi si se provee una API Key,
     y devuelve un Excel con todos los precios.
     """
     if not file.filename.lower().endswith((".xlsx", ".xls")):
@@ -427,9 +434,15 @@ async def process_and_download(file: UploadFile = File(...)):
     engine = await _get_engine()
     results = []
 
+    final_api_key = api_key.strip() if api_key and api_key.strip() else os.getenv("SERPAPI_KEY")
+
     for item in items:
         try:
-            match = await engine.get_best_price(item["nombre"], "Santiago")
+            if final_api_key:
+                match = await engine.get_serpapi_price(item["nombre"], final_api_key, "Santiago")
+            else:
+                match = await engine.get_best_price(item["nombre"], "Santiago")
+                
             precio_unitario = match.precio if match.precio > 0 else 0
             precio_total = precio_unitario * item["cantidad"]
 

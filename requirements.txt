@@ -6,3 +6,7 @@ rapidfuzz
 playwright
 aiosqlite
 openpyxl
+pandas
+python-dotenv
+google-search-results
+thefuzz

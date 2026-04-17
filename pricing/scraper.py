@@ -668,6 +668,111 @@ class PriceEngine:
             confianza=confianza,
         )
 
+    async def get_serpapi_price(
+        self,
+        item_name: str,
+        api_key: str,
+        region: str = DEFAULT_REGION,
+    ) -> PriceMatch:
+        """
+        Busca usando la API de SerpApi (Google Shopping).
+        """
+        from serpapi import GoogleSearch
+
+        cached = await cache.get_cached(item_name, region)
+        if cached:
+            best = cached[0]
+            if best["similitud"] >= SIMILARITY_THRESHOLD:
+                logger.info(f"Cache hit para SerpApi '{item_name[:40]}'")
+                return PriceMatch(
+                    nombre_original=item_name,
+                    nombre_encontrado=best["nombre_encontrado"],
+                    precio=best["precio"],
+                    link=best["link"],
+                    similitud=best["similitud"],
+                    fuente=best["fuente"],
+                    desde_cache=True,
+                    region=region,
+                    confianza="alta",
+                )
+
+        loop = asyncio.get_event_loop()
+        
+        def _fetch():
+            params = {
+                "engine": "google_shopping",
+                "q": item_name,
+                "google_domain": "google.cl",
+                "gl": "cl",
+                "hl": "es",
+                "api_key": api_key
+            }
+            try:
+                search = GoogleSearch(params)
+                return search.get_dict().get("shopping_results", [])
+            except Exception as e:
+                logger.error(f"Error en SerpApi: {e}")
+                return []
+
+        results_dict = await loop.run_in_executor(_executor, _fetch)
+        
+        all_results = []
+        for r in results_dict:
+            title = r.get("title", "")
+            price = _parse_price(str(r.get("price", "0")))
+            if title and price > 0:
+                all_results.append(ProductResult(
+                    nombre=title,
+                    precio=price,
+                    link=r.get("product_link", r.get("link", "")),
+                    fuente=r.get("source", "SerpApi")
+                ))
+
+        if not all_results:
+            return PriceMatch(
+                nombre_original=item_name,
+                error="No se encontraron resultados en SerpApi"
+            )
+
+        match = _fuzzy_match(item_name, all_results)
+        if match is None:
+            return PriceMatch(
+                nombre_original=item_name,
+                error="Ningun resultado de SerpApi superó el umbral"
+            )
+
+        best_product, score = match
+
+        if score < SIMILARITY_THRESHOLD:
+            return PriceMatch(
+                nombre_original=item_name,
+                nombre_encontrado=best_product.nombre,
+                link=best_product.link,
+                similitud=round(score, 1),
+                fuente=best_product.fuente,
+                error=f"Similitud baja ({round(score,1)}%)"
+            )
+
+        await cache.set_cached(
+            item_name=item_name,
+            region=region,
+            best_name=best_product.nombre,
+            price=best_product.precio,
+            link=best_product.link,
+            similarity=score,
+            source=best_product.fuente,
+        )
+
+        return PriceMatch(
+            nombre_original=item_name,
+            nombre_encontrado=best_product.nombre,
+            precio=best_product.precio,
+            link=best_product.link,
+            similitud=round(score, 1),
+            fuente=best_product.fuente,
+            confianza="alta"
+        )
+
 
 # ---------------------------------------------------------------------------
 # CLI para testing
